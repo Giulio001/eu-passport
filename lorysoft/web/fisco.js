@@ -114,7 +114,20 @@ const Fisco = (() => {
     rappresentanza_limite: { n: 'Rappresentanza, professionisti: % dei compensi', v: 1 },
     formazione_limite: { n: 'Formazione, professionisti: euro all’anno', v: 10000 },
     auto_massimale: { n: 'Costo massimo dell’auto: euro', v: 18075.99 },
-    bene_soglia: { n: 'Bene deducibile subito fino a: euro', v: 516.46 }
+    bene_soglia: { n: 'Bene deducibile subito fino a: euro', v: 516.46 },
+    // anni: valori diversi per legge, ognuno dal suo anno in poi. pc: percentuale. agg: ultimo anno per cui l'importo è stato pubblicato.
+    tasso_legale: { n: 'Interessi legali: % all’anno', v: .8, pc: 1, anni: { 2020: .05, 2021: .01, 2022: 1.25, 2023: 5, 2024: 2.5, 2025: 2, 2026: 1.6, 2027: 3.4 }, agg: 2027 },
+    sanzione_versamento: { n: 'Versamento omesso: sanzione piena, %', v: 25, pc: 1 },
+    irpef_1: { n: 'IRPEF, primo scaglione: %', v: 23, pc: 1 }, irpef_s1: { n: 'IRPEF, primo scaglione fino a: euro', v: 28000 },
+    irpef_2: { n: 'IRPEF, secondo scaglione: %', v: 35, pc: 1, anni: { 2026: 33 } }, irpef_s2: { n: 'IRPEF, secondo scaglione fino a: euro', v: 50000 },
+    irpef_3: { n: 'IRPEF, terzo scaglione: %', v: 43, pc: 1 },
+    ires: { n: 'IRES: %', v: 24, pc: 1 }, irap: { n: 'IRAP: %', v: 3.9, pc: 1 },
+    forf_imposta: { n: 'Forfettario: imposta sostitutiva, %', v: 15, pc: 1 }, forf_nuovi: { n: 'Forfettario, primi cinque anni: imposta, %', v: 5, pc: 1 },
+    enpam_b: { n: 'ENPAM Quota B: aliquota intera, %', v: 19.5, pc: 1, agg: 2026 }, enpam_tetto: { n: 'ENPAM Quota B: reddito fino a cui vale l’aliquota, in euro', v: 150000, agg: 2026 },
+    enpam_coperto: { n: 'ENPAM: reddito già coperto dalla Quota A, in euro', v: 10059.28, agg: 2026 },
+    gs_aliquota: { n: 'INPS gestione separata: %', v: 26.07, pc: 1, agg: 2026 }, inps_massimale: { n: 'INPS: reddito massimo, in euro', v: 120607, anni: { 2026: 122295 }, agg: 2026 },
+    art_aliquota: { n: 'INPS artigiani: %', v: 24, pc: 1, agg: 2026 }, com_aliquota: { n: 'INPS commercianti: %', v: 24.48, pc: 1, agg: 2026 },
+    inps_minimale: { n: 'INPS artigiani e commercianti: reddito minimo, in euro', v: 18555, anni: { 2026: 18808 }, agg: 2026 }, inps_soglia: { n: 'INPS artigiani e commercianti: reddito oltre cui si paga l’1% in più, in euro', v: 55448, anni: { 2026: 56224 }, agg: 2026 }
   };
   // Coefficienti del D.M. 31/12/1988, servizi sanitari (gruppo XXI) e voci comuni d'ufficio.
   const BENI = {
@@ -128,7 +141,7 @@ const Fisco = (() => {
     let v;
     for (const a of Object.keys(regole).sort()) if (+a <= +anno && regole[a][k] !== undefined) v = regole[a][k];
     if (v !== undefined) return v;
-    if (LIMITI[k]) return LIMITI[k].v;
+    if (LIMITI[k]) { let b = LIMITI[k].v; for (const [a, n] of Object.entries(LIMITI[k].anni || {})) if (+a <= +anno) b = n; return b; }
     const [n, chi] = k.split('.');
     return NATURE[n]?.[chi];
   }

@@ -3,8 +3,8 @@ const { test } = require('node:test'), a = require('node:assert/strict'), fs = r
 const elem = () => new Proxy(function () {}, { get: (t, k) => k === Symbol.toPrimitive ? () => '' : k === 'open' ? false : elem(), set: () => true, apply: () => elem() });
 function programma() {
   const x = vm.createContext({ console, Intl, Date, Math, JSON, CSS: { escape: s => s }, document: { querySelector: elem, addEventListener() {}, createElement: elem, activeElement: null, body: elem() }, addEventListener() {}, setTimeout() {}, setInterval() {}, scrollTo() {}, performance, URL, Blob, FormData });
-  for (const f of ['base', 'fisco', 'calcoli', 'app', 'report', 'esporta', 'correggi', 'partita', 'doppia', 'banca', 'lavoro', 'aiuto', 'protocolli', 'banche', 'nomi', 'filtri']) vm.runInContext(fs.readFileSync(`${__dirname}/web/${f}.js`, 'utf8'), x, { filename: f });
-  vm.runInContext(`globalThis.G = { P, F, C, giornaleDi, nuoviNumeri, esameNumeri, lipe, fogli, contiDi, bancaPredef, movGiro, contestoBanca, Banca, accetta: k => { vista.id = k; }, anticipabile, mese, residuo, dovuto, calcolaLiquidazione, dividiPagamento, associate, conti, partiteDi: partite, schedaDi(c, k) { vista.pk = k; const h = conti.partite(c, '2025'); vista.pk = ''; return h; }, buchi, controlli, trova, async metti(d) { D = d; api = async () => d; await carica(); } }`, x); return x.G;
+  for (const f of ['base', 'fisco', 'calcoli', 'tasse', 'app', 'report', 'esporta', 'correggi', 'partita', 'doppia', 'banca', 'lavoro', 'aiuto', 'protocolli', 'banche', 'nomi', 'filtri', 'imposte', 'mese']) vm.runInContext(fs.readFileSync(`${__dirname}/web/${f}.js`, 'utf8'), x, { filename: f });
+  vm.runInContext(`globalThis.G = { P, F, C, conti, calcolaStima, vociMese, vociAnno, inRitardo, improntaMese, Tasse, giornaleDi, nuoviNumeri, esameNumeri, lipe, fogli, contiDi, bancaPredef, movGiro, contestoBanca, Banca, accetta: k => { vista.id = k; }, anticipabile, mese, residuo, dovuto, calcolaLiquidazione, dividiPagamento, associate, conti, partiteDi: partite, schedaDi(c, k) { vista.pk = k; const h = conti.partite(c, '2025'); vista.pk = ''; return h; }, buchi, controlli, trova, async metti(d) { D = d; api = async () => d; await carica(); } }`, x); return x.G;
 }
 
 // Generatore ripetibile: lo stesso seme dà sempre gli stessi dati.
@@ -116,4 +116,18 @@ test('più banche e POS: saldi, giroconti ed estratti conto', async () => {
   a.deepEqual(dopo(G.Banca.abbina([riga('2026-03-05', -300, 'GIROCONTO'), riga('2026-03-06', 50, 'VERSAMENTO')], G.contestoBanca(c, 'p.banca'))), ['no', 'no']);
   a.deepEqual(dopo(G.Banca.abbina([riga('2026-03-05', 300, 'GIROCONTO'), riga('2026-03-03', 4900, 'ACCREDITO POS'), riga('2026-03-07', -80, 'PRELIEVO')], G.contestoBanca(c, 'p.b8'))), ['no', 'no', 'no']);
   a.deepEqual(dopo(G.Banca.abbina([riga('2026-04-05', 700, 'INCASSO POS NEXI'), riga('2026-04-05', -90, 'GIROCONTO SU ALTRO CONTO')], G.contestoBanca(c, 'p.banca'))), [`n:${G.F.PERSONALI}|p.b9`, 'n:personali|p.b8']);
+});
+
+test('imposte e chiusura su 300 archivi casuali', async () => {
+  const G = programma();
+  for (let seme = 1; seme <= 300; seme++) {
+    const { d } = archivio(seme, G), dove = 'seme ' + seme, c = d.clienti[0]; await G.metti(d); G.accetta(1);
+    for (const anno of ['2024', '2025', '2026', '2027']) {
+      const { x } = G.calcolaStima(c, anno), som = v => v.reduce((t, i) => t + i, 0); a.ok(Number.isInteger(x.dovuto) && Number.isInteger(x.manca), dove);
+      a.equal(som(x.scad.filter(q => /saldo|Quota B/.test(q.t)).map(q => q.i)), x.manca, `${dove} ${anno}: il calendario non torna con il totale`);
+      for (const h of [G.conti.imposte(c, anno), G.conti.chiusura(c, anno)]) a.ok(!/NaN|undefined|\[object|Infinity/.test(h), `${dove} ${anno}: testo non valido`);
+      for (const v of [...G.vociAnno(c, anno), ...G.vociMese(c, anno, '03'), ...G.vociMese(c, anno, '12')]) a.equal(typeof v.ok, 'boolean', `${dove} ${v.k}`);
+    }
+    for (const v of G.inRitardo(c)) { const r = G.Tasse.ravvedimento({ k: v.k, importo: v.importo, scadenza: v.scadenza, pagamento: '2027-12-30' }); a.ok(v.importo > 0 && (r.vecchio || r.totale > v.importo), dove); }
+  }
 });

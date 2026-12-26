@@ -73,3 +73,12 @@ tr.alto > td { vertical-align: top; }
 .filtri.auto button { min-height: 42px; }
 .filtri.auto small { padding-bottom: 11px; }
 @media (max-width: 480px) { .filtri.auto label { flex: 1 1 130px; min-width: 0; } .filtri.auto input, .filtri.auto select { width: 100%; max-width: 100%; } }
+/* Chiusura guidata */
+.mesi { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(84px, (100% - 48px) / 7), 1fr)); gap: 8px; margin-bottom: 20px; }
+.mesi button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px; border-left-width: 5px; min-height: 58px; }
+.mesi b { text-transform: capitalize; } .mesi small { font-size: 13px; color: var(--tenue); }
+.mesi .chiuso { border-left-color: var(--verde); } .mesi .cambiato { border-left-color: var(--rosso); } .mesi .aperto { border-left-color: var(--ambra); }
+.mesi button[aria-pressed=true] { background: var(--verde2); box-shadow: 0 0 0 2px var(--verde); } .mesi button[aria-pressed=true] small { color: inherit; }
+progress { width: 100%; height: 10px; accent-color: var(--verde); margin-bottom: 8px; }
+.controlli small { display: block; margin-top: 2px; } .controlli .spunta { align-items: flex-start; } .controlli li { align-items: flex-start; }
+.lista li > button + button, td.fine button + button { margin-left: 6px; }
