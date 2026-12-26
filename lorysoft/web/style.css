@@ -82,3 +82,6 @@ tr.alto > td { vertical-align: top; }
 progress { width: 100%; height: 10px; accent-color: var(--verde); margin-bottom: 8px; }
 .controlli small { display: block; margin-top: 2px; } .controlli .spunta { align-items: flex-start; } .controlli li { align-items: flex-start; }
 .lista li > button + button, td.fine button + button { margin-left: 6px; }
+/* Icona del programma nel menu e all'accesso */
+#menu strong { display: flex; align-items: center; gap: 10px; min-width: 0; } #menu strong img { flex: none; border: 1px solid #ffffff59; border-radius: 8px; }
+.logo { display: block; margin-bottom: 14px; }
