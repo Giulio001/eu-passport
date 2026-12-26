@@ -10,9 +10,19 @@ function applicaBanche() {
 Object.defineProperty(P.PIANO['p.banca'], 'n', { enumerable: true, get: () => D.banche?.find(b => b.principale && b.cliente_id === vista.id)?.nome || 'Banca' });
 // Gli incassi con carta passano dal conto POS, se c'è; tutto il resto dal principale.
 const bancaPredef = (c, metodo, entrata) => entrata && metodo === 'Carta o POS' && contiDi(c).find(b => b.tipo === 'pos')?.id || 0;
-const campoBanca = c => { const v = contiDi(c); return v.length < 2 ? [] : [{ k: 'banca', l: 'Conto', t: 'select', opt: v.map(b => [b.id, b.n]), se: q => q.metodo !== 'Contanti' }]; };
+// Il conto si sceglie sempre, anche quando ce n'è uno solo: l'ultima voce permette di aggiungerne un altro al volo.
+const vociBanca = c => [...contiDi(c).map(b => [b.id, b.n]), ['+|' + c.id, '+ Aggiungi un conto bancario…']];
+const campoBanca = c => [{ k: 'banca', l: 'Conto bancario', t: 'select', opt: vociBanca(c), se: q => q.metodo !== 'Contanti' }];
 function seguiMetodo(c, entrata, v, f, k) { if (f.elements.banca && k === 'metodo') f.elements.banca.value = v.banca = String(bancaPredef(c, v.metodo, entrata)); }
-const sceltaBanca = (c, id, entrata) => { const v = contiDi(c); return v.length < 2 ? '' : `<div><label for="${id}">Conto</label><select id="${id}">${entrata && v.some(b => b.tipo === 'pos') ? '<option value="">Automatico: carta sul POS, resto in banca</option>' : ''}${v.map(b => `<option value="${b.id}">${esc(b.n)}</option>`).join('')}</select></div>`; };
+const sceltaBanca = (c, id, entrata) => `<div><label for="${id}">Conto bancario</label><select id="${id}">${entrata && contiDi(c).some(b => b.tipo === 'pos') ? '<option value="">Automatico: carta sul POS, resto in banca</option>' : ''}${vociBanca(c).map(([k, n]) => `<option value="${esc(k)}">${esc(n)}</option>`).join('')}</select></div>`;
+{
+  const nuovo = v => /^\+\|\d+$/.test(v), segna = e => { if (e.target.tagName === 'SELECT' && !nuovo(e.target.value)) e.target.dataset.prima = e.target.value; };
+  const scelta = e => {
+    const s = e.target; if (s.tagName !== 'SELECT' || !nuovo(s.value)) return segna(e); e.stopPropagation(); const id = s.value.slice(2); s.value = s.dataset.prima ?? s.options[0].value;
+    formConto(id + '||banca', k => { const o = [...s.options]; const x = contiDi(cl(+id)).find(b => b.k === k), gia = o.find(y => y.value === String(x.id)); if (gia) gia.textContent = x.n; else o.find(y => nuovo(y.value)).before(new Option(x.n, x.id)); s.value = String(x.id); s.dispatchEvent(new Event('input', { bubbles: true })); s.dispatchEvent(new Event('change', { bubbles: true })); s.focus(); });
+  };
+  document.addEventListener('focusin', segna, true); document.addEventListener('input', scelta, true); document.addEventListener('change', scelta, true);
+}
 const bancaScelta = (c, sel, metodo, entrata) => metodo === 'Contanti' ? 0 : !sel || sel.value === '' ? bancaPredef(c, metodo, entrata) : +sel.value;
 const notaBanca = (c, m) => contiDi(c).length > 1 && m.metodo !== 'Contanti' ? `<br><small>${esc(contiDi(c).find(b => b.id === m.banca)?.n || '')}</small>` : '';
 const eConto = k => /^p\.(cassa|banca|b\d+)$/.test(k);
@@ -28,14 +38,16 @@ function formBanche(id) {
   apriFinestra(`<div class="dentro">${titoloInfo('Conti bancari e POS', 'banche')}<p>${esc(c.nome)}. ${v[0].x ? 'Il conto principale raccoglie i pagamenti quando non ne scegli un altro.' : 'Il primo conto bancario che aggiungi diventa il principale: i movimenti già registrati restano lì.'}</p>${tabella(['Conto', 'Tipo', 'IBAN', ''], v.filter(b => b.x).map(b => `<tr><td>${esc(b.n)}</td><td>${b.tipo === 'pos' ? 'POS, in attesa di accredito' : 'Conto bancario'}${b.k === 'p.banca' ? ' <span class="tag v">Principale</span>' : ''}</td><td>${esc(b.x.iban || '—')}</td><td class="fine">${bt('banca_', 'Modifica', `${c.id}|${b.x.id}`, 'piccolo')}</td></tr>`), 'Non hai ancora aggiunto conti: il programma ne usa uno solo, chiamato “Banca”.')}<div class="piede"><button data-chiudi>Chiudi</button>${bt('banca_', 'Aggiungi conto POS', c.id + '||pos')}${bt('banca_', 'Aggiungi conto bancario', c.id + '||banca', 'primo')}</div></div>`);
 }
 const ibanValido = s => { if (!/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(s) || s.startsWith('IT') && s.length !== 27) return false; let r = 0; for (const x of s.slice(4) + s.slice(0, 4)) for (const n of String(parseInt(x, 36))) r = (r * 10 + +n) % 97; return r === 1; };
-function formConto(k) {
+// fatto: riceve la chiave del conto appena creato sopra un'altra finestra, che resta com'è.
+function formConto(k, fatto) {
   const [id, b, tipo] = k.split('|'), c = cl(+id), x = D.banche.find(y => y.id === +b), t = x?.tipo || tipo, pos = t === 'pos', torna = async m => { await carica(); disegna(); formBanche(c.id); messaggio(m); };
-  modulo({ titolo: x ? 'Modifica conto' : pos ? 'Aggiungi conto POS' : 'Aggiungi conto bancario', intro: pos ? `Raccoglie gli incassi con carta finché la banca non li accredita.${x ? '' : ' Vale per gli incassi che registri da ora: quelli già inseriti restano in banca.'}` : '', valori: x || { nome: pos ? 'Transato POS' : '' },
+  modulo({ sopra: !!fatto, titolo: x ? 'Modifica conto' : pos ? 'Aggiungi conto POS' : 'Aggiungi conto bancario', intro: pos ? `Raccoglie gli incassi con carta finché la banca non li accredita.${x ? '' : ' Vale per gli incassi che registri da ora: quelli già inseriti restano in banca.'}` : '', valori: x || { nome: pos ? 'Transato POS' : '' },
     campi: [{ k: 'nome', l: 'Nome', req: true, largo: true, aiuto: pos ? 'Per esempio “Transato POS Intesa”' : 'Per esempio “Intesa Sanpaolo c/c 1234”' }, ...(pos ? [] : [{ k: 'iban', l: 'IBAN', largo: true }])],
     async salva(v) {
       v.iban = (v.iban || '').replace(/\s/g, '').toUpperCase(); if (v.iban && !ibanValido(v.iban)) throw Error('L’IBAN non è corretto: ricontrolla lettere e numeri.');
       if (contiDi(c).some(y => y.x && y.x !== x && y.n.toLowerCase() === v.nome.toLowerCase())) throw Error('Esiste già un conto con questo nome.');
-      await api(x ? 'PUT' : 'POST', 'dati/banche' + (x ? '/' + x.id : ''), { ...v, cliente_id: c.id, tipo: t, principale: x ? !!x.principale : !pos && !contiDi(c)[0].x }); await torna(x ? 'Conto salvato' : 'Conto aggiunto');
+      const primo = !pos && !contiDi(c)[0].x; await api(x ? 'PUT' : 'POST', 'dati/banche' + (x ? '/' + x.id : ''), { ...v, cliente_id: c.id, tipo: t, principale: x ? !!x.principale : primo });
+      if (fatto) { await carica(); disegna(); $('#sopra').close(); fatto(primo ? 'p.banca' : contiDi(c).at(-1).k); return messaggio('Conto aggiunto'); } await torna(x ? 'Conto salvato' : 'Conto aggiunto');
     },
     elimina: x && (() => conferma('Eliminare il conto?', `“${x.nome}” non comparirà più.`, 'Elimina', async () => { await api('DELETE', 'dati/banche/' + x.id); await torna('Conto eliminato'); })) });
 }
@@ -57,4 +69,6 @@ function formAccredito(id) {
       await api('POST', 'pagamento', [...(q.importo ? [movGiro(c, k, q.banca, q.data, q.importo, `Accredito ${p.n}`)] : []), ...(q.comm ? [{ cliente_id: c.id, data: q.data, verso: 'uscita', descrizione: `Commissioni ${p.n}`, categoria: 'banca', importo: q.comm, iva: 0, metodo: 'Addebito diretto', banca: p.id, conto: '', fattura_id: null, deducibile: null }] : [])]); await ricarica('Accredito registrato');
     } });
 }
+// I conti sono di ogni cliente: dalle Impostazioni si vedono e si aggiungono per tutti.
+const bloccoConti = () => blocco('Conti bancari e POS', '<p>Censisci i conti di ogni cliente, quanti ne servono. Poi li scegli quando registri un pagamento o un incasso.</p>' + tabella(['Cliente', 'Conti', ''], D.clienti.filter(c => c.tipo !== 'privato' && !c.archiviato).sort((a, b) => a.nome.localeCompare(b.nome, 'it')).map(c => `<tr><td>${esc(c.nome)}</td><td>${contiDi(c).filter(b => b.x).map(b => esc(b.n)).join(', ') || '<span class="tenue">Nessuno inserito</span>'}</td><td class="fine">${bt('banche', 'Gestisci', c.id, 'piccolo')}</td></tr>`), 'Aggiungi prima un cliente con partita IVA.'));
 Object.assign(azioni, { banche: id => formBanche(id), banca_: k => formConto(k), giroconto: id => formGiroconto(id), accreditoPOS: id => formAccredito(id) });

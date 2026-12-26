@@ -22,6 +22,8 @@ function archivio(seme, G) {
   }
   for (let i = 1; i <= 8; i++) d.sanitarie.push({ id: i, cliente_id: 1, numero: String(i), data: giorno(2025), esente: tra(0, 90000), imponibile: i % 2 ? 1000 : 0, iva: i % 2 ? 220 : 0, bollo: 200, incassata: r() < .7 ? giorno(2026) : '', metodo: uno(['Contanti', 'Bonifico']), paziente: '' });
   for (let i = 1; i <= 4; i++) d.cespiti.push({ id: i, cliente_id: 1, descrizione: 'b', natura: 'generica', data: giorno(tra(2023, 2025)), costo: tra(1, 900000), aliquota: uno([12.5, 20, 33.33]), primo_ridotto: tra(0, 1), dismesso: r() < .4 ? '2026-05-05' : '' });
+  // Metà degli archivi ha due banche e un conto POS.
+  if (seme % 2) { d.banche = [{ id: 1, cliente_id: 1, nome: 'A', tipo: 'banca', iban: '', principale: 1 }, { id: 2, cliente_id: 1, nome: 'B', tipo: 'banca', iban: '', principale: 0 }, { id: 3, cliente_id: 1, nome: 'POS', tipo: 'pos', iban: '', principale: 0 }]; d.sanitarie.forEach((s, i) => { s.banca = [0, 2, 3][i % 3]; }); }
   return { d, r, tra, giorno };
 }
 test('regole contabili su 300 archivi casuali', async () => {
@@ -37,6 +39,7 @@ test('regole contabili su 300 archivi casuali', async () => {
         const data = giorno(2026); for (const x of v) paga.push({ id: paga.length + 1, cliente_id: 1, fattura_id: f.id, verso: f.verso === 'emessa' ? 'entrata' : 'uscita', data, metodo: 'Bonifico', descrizione: 'p', categoria: x.natura, importo: x.importo, iva: x.iva, conto: '', deducibile: null });
       }
     }
+    if (seme % 2) { paga.forEach((x, i) => { x.banca = [0, 2, 3][i % 3]; }); for (let i = 0; i < 6; i++) { const k = ['p.cassa', 'p.banca', 'p.b2', 'p.b3'], da = k[tra(0, 3)], x = k.filter(y => y !== da)[tra(0, 2)]; paga.push({ id: paga.length + 1, ...G.movGiro(d.clienti[0], da, x, giorno(2026), tra(1, 90000), 'giro') }); } }
     for (let i = 0; i < 5; i++) paga.push({ id: paga.length + 1, cliente_id: 1, fattura_id: null, verso: 'uscita', data: giorno(2025), metodo: 'Contanti', descrizione: 'l', categoria: 'imposte', importo: tra(1, 9999), iva: 0, conto: '', deducibile: null });
     for (let i = 0; i < 5; i++) paga.push({ id: paga.length + 1, cliente_id: 1, fattura_id: null, verso: 'entrata', data: giorno(2025), metodo: 'Contanti', descrizione: 'corrispettivo', categoria: 'Vendite', importo: 1220, iva: 220, conto: '', deducibile: null });
     d.movimenti = paga; await G.metti({ ...d }); const c = d.clienti[0], g = G.giornaleDi(c), s = G.P.saldi(g, '2026'), vive = d.fatture.filter(f => !f.annullata), somma = (v, k) => v.reduce((t, x) => t + k(x), 0);
@@ -98,7 +101,7 @@ test('protocolli: scambio, inserimento e controllo', () => {
 
 test('più banche e POS: saldi, giroconti ed estratti conto', async () => {
   const G = programma(), { d } = archivio(5, G), m = (id, x) => ({ id, cliente_id: 1, fattura_id: null, data: '2026-03-01', verso: 'entrata', descrizione: 'v', categoria: 'Vendite', metodo: 'Bonifico', importo: 1000, iva: 0, conto: '', deducibile: null, banca: 0, ...x });
-  Object.assign(d.clienti[0], { tipo: 'societa_capitali', regime: 'ordinaria', attivita: 'impresa', dentista: 0, periodo_iva: '' }); Object.assign(d, { fatture: [], righe: [], aliquote: [], sanitarie: [], cespiti: [], movimenti: [m(1, {})] });
+  Object.assign(d.clienti[0], { tipo: 'societa_capitali', regime: 'ordinaria', attivita: 'impresa', dentista: 0, periodo_iva: '' }); Object.assign(d, { fatture: [], righe: [], aliquote: [], sanitarie: [], cespiti: [], banche: [], movimenti: [m(1, {})] });
   await G.metti(d); const c = d.clienti[0], saldi = () => G.P.saldi(G.giornaleDi(c), '2026'), prima = JSON.stringify(G.giornaleDi(c));
   a.equal(G.contiDi(c).length, 1); a.equal(G.bancaPredef(c, 'Carta o POS', true), 0);
   d.banche = [{ id: 7, cliente_id: 1, nome: 'A', tipo: 'banca', iban: '', principale: 1 }, { id: 8, cliente_id: 1, nome: 'B', tipo: 'banca', iban: '', principale: 0 }, { id: 9, cliente_id: 1, nome: 'POS', tipo: 'pos', iban: '', principale: 0 }];

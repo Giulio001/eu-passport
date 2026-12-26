@@ -126,7 +126,7 @@ function formF24(c) {
     try {
       if (!d) throw Error('Indica la data del pagamento.'); const m = v.findIndex(x => Number.isNaN(x.n) || x.n < 0 || (x.n && !x.k)); if (m >= 0) throw Error(v[m].n > 0 ? `Scegli il tributo della riga ${m + 1}.` : `Riga ${m + 1}: scrivi un importo come 1.250,00. Per i crediti scegli “in compensazione”.`);
       const r = v.filter(x => x.n), s = C.somma(r, x => segno(x) * x.n); if (!r.length) throw Error('Scrivi almeno un tributo.'); if (s < 0) throw Error('I crediti superano i debiti: il saldo di un F24 non può essere negativo.');
-      b.disabled = true; await api('POST', 'pagamento', r.map(x => ({ cliente_id: c.id, data: d, verso: 'uscita', descrizione: `F24 del ${dt(d)}: ${TRIBUTI[x.k][0]}`, categoria: TRIBUTI[x.k][1], conto: TRIBUTI[x.k][2], importo: segno(x) * x.n, iva: 0, metodo: form.elements.metodo.value, banca: form.elements.metodo.value === 'Contanti' ? 0 : +form.elements.banca?.value || 0, fattura_id: null, deducibile: null })));
+      b.disabled = true; await api('POST', 'pagamento', r.map(x => ({ cliente_id: c.id, data: d, verso: 'uscita', descrizione: `F24 del ${dt(d)}: ${TRIBUTI[x.k][0]}`, categoria: TRIBUTI[x.k][1], conto: TRIBUTI[x.k][2], importo: segno(x) * x.n, iva: 0, metodo: form.elements.metodo.value, banca: form.elements.metodo.value === 'Contanti' ? 0 : +form.elements.banca.value || 0, fattura_id: null, deducibile: null })));
       for (const x of r) if (x.segna) await api('POST', 'parametro', { cliente_id: c.id, anno: x.segna[0], chiave: x.segna[1], valore: d }); await ricarica('F24 registrato');
     } catch (y) { ko(y.message); } finally { b.disabled = false; }
   });

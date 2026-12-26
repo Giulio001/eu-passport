@@ -153,6 +153,7 @@ const pagine = {
       + blocco('Proroghe delle scadenze', `<p>Se una legge o un decreto sposta un termine, registra qui la nuova data: aggiorna le scadenze ancora aperte e quelle che creerai.</p>` + tabella(['Scadenza', 'Nuova data', ''], D.proroghe.map(p => `<tr><td>${esc(p.titolo)}</td><td class="data">${dt(p.data)}</td><td class="fine">${bt('eliminaProroga', 'Togli', p.id, 'piccolo')}</td></tr>`), 'Nessuna proroga registrata.'), bt('proroga', 'Registra una proroga'))
       + blocco('Deducibilità dei costi', regoleCosti(), bt('modificaRegola', 'Aggiorna una regola'))
       + bloccoVoci()
+      + bloccoConti()
       + blocco('Nomi e codici dei conti', `<p>Cambia il nome di qualsiasi costo o conto e scrivi i codici del tuo piano dei conti. I calcoli e i movimenti già registrati restano uguali.</p>${(n => n ? `<p class="tenue">${n}</p>` : '')([[Object.keys(JSON.parse(i.nomi || '{}')).length, 'rinominati'], [Object.keys(conti_()).length, 'con codice']].filter(x => x[0]).map(x => x.join(' ')).join(', '))}`, bt('impConti', 'Modifica'))
       + blocco('Categorie delle entrate', '<p>Sono le voci che trovi in prima nota.</p>', bt('impCategorie', 'Modifica'))
       + blocco('Accesso e avvisi', `<p>Blocco automatico dopo ${esc(i.minuti_blocco)} minuti senza uso. Avvisi per le scadenze dei prossimi ${esc(i.giorni_preavviso)} giorni.</p>`, bt('impAccesso', 'Modifica') + bt('cambiaPassword', 'Cambia password'))
