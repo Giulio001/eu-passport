@@ -3,8 +3,8 @@ const { test } = require('node:test'), a = require('node:assert/strict'), fs = r
 const elem = () => new Proxy(function () {}, { get: (t, k) => k === Symbol.toPrimitive ? () => '' : k === 'open' ? false : elem(), set: () => true, apply: () => elem() });
 function programma() {
   const x = vm.createContext({ console, Intl, Date, Math, JSON, CSS: { escape: s => s }, document: { querySelector: elem, addEventListener() {}, createElement: elem, activeElement: null, body: elem() }, addEventListener() {}, setTimeout() {}, setInterval() {}, scrollTo() {}, performance, URL, Blob, FormData });
-  for (const f of ['base', 'fisco', 'calcoli', 'app', 'report', 'esporta', 'correggi', 'partita', 'doppia', 'banca', 'lavoro', 'aiuto', 'protocolli']) vm.runInContext(fs.readFileSync(`${__dirname}/web/${f}.js`, 'utf8'), x, { filename: f });
-  vm.runInContext(`globalThis.G = { P, F, C, giornaleDi, nuoviNumeri, esameNumeri, lipe, fogli, anticipabile, mese, residuo, dovuto, calcolaLiquidazione, dividiPagamento, associate, conti, partiteDi: partite, schedaDi(c, k) { vista.pk = k; const h = conti.partite(c, '2025'); vista.pk = ''; return h; }, buchi, controlli, trova, async metti(d) { D = d; api = async () => d; await carica(); } }`, x); return x.G;
+  for (const f of ['base', 'fisco', 'calcoli', 'app', 'report', 'esporta', 'correggi', 'partita', 'doppia', 'banca', 'lavoro', 'aiuto', 'protocolli', 'banche', 'nomi']) vm.runInContext(fs.readFileSync(`${__dirname}/web/${f}.js`, 'utf8'), x, { filename: f });
+  vm.runInContext(`globalThis.G = { P, F, C, giornaleDi, nuoviNumeri, esameNumeri, lipe, fogli, contiDi, bancaPredef, movGiro, contestoBanca, Banca, accetta: k => { vista.id = k; }, anticipabile, mese, residuo, dovuto, calcolaLiquidazione, dividiPagamento, associate, conti, partiteDi: partite, schedaDi(c, k) { vista.pk = k; const h = conti.partite(c, '2025'); vista.pk = ''; return h; }, buchi, controlli, trova, async metti(d) { D = d; api = async () => d; await carica(); } }`, x); return x.G;
 }
 
 // Generatore ripetibile: lo stesso seme dà sempre gli stessi dati.
@@ -12,7 +12,7 @@ const caso = s => () => (s = Math.imul(s ^ s >>> 15, 2246822519) + 0x9e3779b9 | 
 function archivio(seme, G) {
   const r = caso(seme), tra = (x, y) => Math.floor(x + r() * (y - x + 1)), uno = v => v[tra(0, v.length - 1)], due = n => String(n).padStart(2, '0'), giorno = a => `${a}-${due(tra(1, 12))}-${due(tra(1, 28))}`;
   const nature = Object.keys(G.F.NATURE), codici = Object.keys(G.F.IVA), c = { id: 1, nome: 'X', tipo: uno(['ditta', 'societa_capitali']), regime: uno(['ordinaria', 'semplificata', 'forfettario']), attivita: uno(['impresa', 'professionista']), dentista: uno([0, 1]), periodo_iva: uno(['', 'mensile', 'trimestrale']), piva: '1', cf: '' };
-  const d = { impostazioni: { regole: '{}', conti: '{}', piano: '{}', categorie_entrata: 'Vendite' }, clienti: [c], fatture: [], righe: [], aliquote: [], movimenti: [], sanitarie: [], cespiti: [], scritture: [], chiusure: [], parametri: [], mappature: [], scadenze: [], pratiche: [], checklist: [], parcelle: [], proroghe: [], allegati: [], documenti: [] };
+  const d = { impostazioni: { regole: '{}', conti: '{}', piano: '{}', nomi: '{}', categorie_entrata: 'Vendite' }, clienti: [c], fatture: [], righe: [], aliquote: [], movimenti: [], sanitarie: [], cespiti: [], scritture: [], chiusure: [], banche: [], parametri: [], mappature: [], scadenze: [], pratiche: [], checklist: [], parcelle: [], proroghe: [], allegati: [], documenti: [] };
   for (let i = 1; i <= 40; i++) {
     const verso = uno(['ricevuta', 'ricevuta', 'emessa']), tipo = verso === 'emessa' ? uno(['TD01', 'TD04', 'TD24']) : uno(['TD01', 'TD01', 'TD04', 'TD06', 'TD16', 'TD17', 'TD18', 'TD19']), segno = tipo === 'TD04' ? -1 : 1, g = {};
     for (let k = 0, n = tra(1, 4); k < n; k++) { const q = uno([22, 10, 4, 0]), imp = segno * tra(1, 200000), nat = r() < .85 ? uno(nature) : ''; d.righe.push({ id: d.righe.length + 1, fattura_id: i, numero: k + 1, descrizione: 'x' + k, importo: imp, aliquota: q, natura_iva: q ? '' : 'N4', natura: nat, codice_iva: nat && q ? uno(codici) : '' }); g[q] = (g[q] || 0) + imp; }
@@ -94,4 +94,23 @@ test('protocolli: scambio, inserimento e controllo', () => {
   a.deepEqual(n([1, 2, null], 3, 1, 'sposta'), [2, 3, 1]); a.deepEqual(n([1, 2, 5, null], 4, 2, 'sposta'), [1, 3, 5, 2]); a.deepEqual(n([1, null], 2, 1, 'scambia'), [0, 1]); a.deepEqual(n([1, 2], 1, 9, 'sposta'), [9, 2]); a.deepEqual(n([1, 2], 1, 0), [0, 2]);
   const r = caso(7); for (let k = 0; k < 3000; k++) { const v = [1, 2, 3, 4, 5, 6, 7, 8].map(x => x * (1 + Math.floor(r() * 2))).filter((x, i, w) => w.indexOf(x) === i).map(x => r() < .2 ? null : x), id = 1 + Math.floor(r() * v.length), p = 1 + Math.floor(r() * 18), e = n(v, id, p, r() < .5 ? 'scambia' : 'sposta'), u = e.filter(Boolean); a.equal(e[id - 1], p); a.equal(new Set(u).size, u.length, JSON.stringify([v, id, p, e])); }
   const e = G.esameNumeri([{ p: 1, r: '2026-01-02' }, { p: 2, r: '2026-01-01' }, { p: 2, r: '2026-01-03' }, { p: 5, r: '2026-01-04' }, { p: 0, r: '2026-01-04' }]); a.deepEqual([[...e.doppi], [...e.buchi], e.ordine, e.senza], [[2], [3, 4], 1, 1]);
+});
+
+test('più banche e POS: saldi, giroconti ed estratti conto', async () => {
+  const G = programma(), { d } = archivio(5, G), m = (id, x) => ({ id, cliente_id: 1, fattura_id: null, data: '2026-03-01', verso: 'entrata', descrizione: 'v', categoria: 'Vendite', metodo: 'Bonifico', importo: 1000, iva: 0, conto: '', deducibile: null, banca: 0, ...x });
+  Object.assign(d.clienti[0], { tipo: 'societa_capitali', regime: 'ordinaria', attivita: 'impresa', dentista: 0, periodo_iva: '' }); Object.assign(d, { fatture: [], righe: [], aliquote: [], sanitarie: [], cespiti: [], movimenti: [m(1, {})] });
+  await G.metti(d); const c = d.clienti[0], saldi = () => G.P.saldi(G.giornaleDi(c), '2026'), prima = JSON.stringify(G.giornaleDi(c));
+  a.equal(G.contiDi(c).length, 1); a.equal(G.bancaPredef(c, 'Carta o POS', true), 0);
+  d.banche = [{ id: 7, cliente_id: 1, nome: 'A', tipo: 'banca', iban: '', principale: 1 }, { id: 8, cliente_id: 1, nome: 'B', tipo: 'banca', iban: '', principale: 0 }, { id: 9, cliente_id: 1, nome: 'POS', tipo: 'pos', iban: '', principale: 0 }];
+  await G.metti({ ...d }); a.equal(JSON.stringify(G.giornaleDi(c)), prima, 'creare i conti non cambia il passato');
+  a.deepEqual([...G.contiDi(c)].map(x => x.k), ['p.banca', 'p.b8', 'p.b9']); a.deepEqual([G.bancaPredef(c, 'Carta o POS', true), G.bancaPredef(c, 'Carta o POS', false), G.bancaPredef(c, 'Bonifico', true)], [9, 0, 0]);
+  const g = (id, da, x, n, data) => ({ id, ...G.movGiro(c, da, x, data, n, 'g') });
+  await G.metti({ ...d, movimenti: [m(1, {}), m(2, { metodo: 'Carta o POS', banca: 9, importo: 5000 }), g(3, 'p.b9', 'p.b8', 4900, '2026-03-03'), m(4, { verso: 'uscita', categoria: 'banca', banca: 9, importo: 100 }), g(5, 'p.banca', 'p.b8', 300, '2026-03-05'), g(6, 'p.cassa', 'p.banca', 50, '2026-03-06'), g(7, 'p.b8', 'p.cassa', 80, '2026-03-07'), m(8, { metodo: 'Contanti', importo: 70 })] });
+  const s = saldi(); a.deepEqual([s['p.banca'], s['p.b8'], s['p.b9'] || 0, s['p.cassa']], [750, 5120, 0, 100]);
+  a.ok(G.giornaleDi(c).every(x => x.righe.reduce((t, y) => t + y[1], 0) === 0 && !x.sospeso)); a.equal(G.P.bilancio(G.giornaleDi(c), '2026', {}).risultato, 5970);
+  const riga = (data, importo, descr) => ({ data, importo, descr }), dopo = v => [...v].map(x => x.scelta);
+  // Lo stesso giroconto si riconosce da entrambi gli estratti conto, con il segno giusto.
+  a.deepEqual(dopo(G.Banca.abbina([riga('2026-03-05', -300, 'GIROCONTO'), riga('2026-03-06', 50, 'VERSAMENTO')], G.contestoBanca(c, 'p.banca'))), ['no', 'no']);
+  a.deepEqual(dopo(G.Banca.abbina([riga('2026-03-05', 300, 'GIROCONTO'), riga('2026-03-03', 4900, 'ACCREDITO POS'), riga('2026-03-07', -80, 'PRELIEVO')], G.contestoBanca(c, 'p.b8'))), ['no', 'no', 'no']);
+  a.deepEqual(dopo(G.Banca.abbina([riga('2026-04-05', 700, 'INCASSO POS NEXI'), riga('2026-04-05', -90, 'GIROCONTO SU ALTRO CONTO')], G.contestoBanca(c, 'p.banca'))), [`n:${G.F.PERSONALI}|p.b9`, 'n:personali|p.b8']);
 });

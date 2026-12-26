@@ -6,7 +6,7 @@ const Fisco = (() => {
   // trac: data da cui serve il pagamento tracciabile (tracI se per le imprese è diversa), estero: all'estero il contante è ammesso, fuori: non entra nel reddito dell'attività,
   // valuta: non si può decidere dalla sola natura.
   const NATURE = {
-    materiali: { n: 'Materiali e farmaci', p: 100, i: 100, chi: /compositi?|anestetic|impiant[io] dental|guant|mascherin|sterilizz|disinfett|materiale (dentale|odonto|sanitario)|fres[ea]|alginat|silicon|farmac|monouso|dental/i },
+    materiali: { n: 'Materiale sanitario conto acquisti', alias: 'Materiali e farmaci', p: 100, i: 100, chi: /compositi?|anestetic|impiant[io] dental|guant|mascherin|sterilizz|disinfett|materiale (dentale|odonto|sanitario)|fres[ea]|alginat|silicon|farmac|monouso|dental/i },
     laboratorio: { n: 'Laboratorio odontotecnico', p: 100, i: 100, chi: /odontotecn|protesi|coron[ae]|allineator|manufatt|dispositiv[oi] (medic[oi] )?su misura|bite/i },
     merci: { n: 'Merci e materie prime', p: 100, i: 100 },
     personale: { n: 'Stipendi e contributi dei dipendenti', p: 100, i: 100 },
@@ -80,20 +80,26 @@ const Fisco = (() => {
   // Il milionesimo in più corregge i mezzi centesimi che il computer rappresenta appena sotto.
   const tondo = n => n < 0 ? -Math.round(1e-6 - n) : Math.round(n + 1e-6);
   // Divide un pagamento tra le nature di costo; la somma coincide sempre con l'importo pagato.
-  function dividi(fattura, ass, pagato) {
+  // prima: quanto era già pagato. Ogni acconto è la differenza tra due totali progressivi, così alla fine non avanza neanche un centesimo.
+  function dividi(fattura, ass, pagato, prima = 0) {
+    const intero = parti(fattura, ass, pagato); if (!prima) return intero.filter(e => e.importo);
+    const gia = new Map(parti(fattura, ass, prima).map(e => [e.natura, e])), v = parti(fattura, ass, prima + pagato).map(e => { const y = gia.get(e.natura); return { ...e, importo: e.importo - y.importo, iva: e.iva - y.iva }; });
+    return (v.some(e => e.importo * pagato < 0 || Math.abs(e.iva) > Math.abs(e.importo)) ? intero : v).filter(e => e.importo);
+  }
+  function parti(fattura, ass, pagato) {
     const iva = x => x.r.importo * x.r.aliquota / 100, sommaIva = ass.reduce((t, x) => t + iva(x), 0), sommaLordo = ass.reduce((t, x) => t + x.r.importo + iva(x), 0), g = {};
     for (const x of ass) { const e = g[x.natura] ??= { natura: x.natura, lordo: 0, iva: 0 }; e.lordo += x.r.importo + iva(x); e.iva += iva(x) * IVA[x.codice].d / 100; }
     const out = Object.values(g), quota = fattura.totale ? pagato / fattura.totale : 0;
     out.forEach(e => { e.importo = tondo(sommaLordo ? pagato * e.lordo / sommaLordo : 0); e.iva = tondo(sommaIva ? e.iva * fattura.iva / sommaIva * quota : 0); });
-    out.sort((a, b) => Math.abs(b.importo) - Math.abs(a.importo));
+    out.sort((a, b) => Math.abs(b.lordo) - Math.abs(a.lordo));
     out[0].importo += pagato - out.reduce((t, e) => t + e.importo, 0);
-    return out.filter(e => e.importo);
+    return out;
   }
   // Cerca una voce per nome o per le parole che la fanno riconoscere: "corriere" trova il trasporto.
   const semplice = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   function cercaVoci(q, voci) {
     const p = semplice(q).split(/[^a-z0-9]+/).filter(Boolean), nome = [], altre = []; if (!p.length) return voci;
-    for (const v of voci) { const t = semplice(v[1]), chi = NATURE[v[0]]?.chi;
+    for (const v of voci) { const t = semplice(`${v[1]} ${NATURE[v[0]]?.alias || ''} ${NATURE[v[0]]?.o || ''}`), chi = NATURE[v[0]]?.chi;
       if (p.every(x => t.includes(x))) nome.push(v); else if (chi && (chi.test(q) || p.every(x => x.length > 2 && semplice(chi.source).includes(x)))) altre.push(v); }
     return [...nome, ...altre];
   }

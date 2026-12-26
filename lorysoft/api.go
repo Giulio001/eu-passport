@@ -194,6 +194,10 @@ func (a *App) elimina(r *http.Request) error {
 		if err := a.scritturaLibera(id); err != nil {
 			return err
 		}
+	case "banche":
+		if err := a.contoLibero(id); err != nil {
+			return err
+		}
 	}
 	var file []map[string]any
 	var err error

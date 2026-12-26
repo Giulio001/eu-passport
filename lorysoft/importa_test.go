@@ -171,10 +171,12 @@ func TestAggiornamento(t *testing.T) {
 	db.SetMaxOpenConns(1)
 	v1 := strings.Replace(schema, "\n ritenuta INTEGER NOT NULL DEFAULT 0, scadenza TEXT NOT NULL DEFAULT '', modalita TEXT NOT NULL DEFAULT '', corretta TEXT NOT NULL DEFAULT '',", "", 1)
 	v1 = strings.Replace(v1, ", conto TEXT NOT NULL DEFAULT ''", "", 1)
+	v1 = strings.ReplaceAll(v1, " banca INTEGER NOT NULL DEFAULT 0,", "")
+	v1 = strings.ReplaceAll(v1, ", banca INTEGER NOT NULL DEFAULT 0", "")
 	if v1 == schema {
 		t.Fatal("schema cambiato: aggiornare il test")
 	}
-	if _, err := db.Exec(v1 + `DROP TABLE aliquote; DROP TABLE parametri; DROP TABLE originali; DROP TABLE scritture; DROP TABLE chiusure; PRAGMA user_version=1;
+	if _, err := db.Exec(v1 + `DROP TABLE aliquote; DROP TABLE parametri; DROP TABLE originali; DROP TABLE scritture; DROP TABLE chiusure; DROP TABLE banche; PRAGMA user_version=1;
 		INSERT INTO clienti(id,tipo,nome) VALUES(1,'ditta','V');
 		INSERT INTO fatture(id,cliente_id,chiave,verso,tipo,numero,data,controparte,imponibile,iva,totale,registrata) VALUES(1,1,'k','ricevuta','TD01','1','2026-01-01','F',10000,2200,12200,'2026-01-02');
 		INSERT INTO righe(fattura_id,chiave,descrizione,importo,aliquota,natura_iva) VALUES(1,'a','a',10000,22,'');`); err != nil {
@@ -191,6 +193,9 @@ func TestAggiornamento(t *testing.T) {
 	}
 	if db.QueryRow("PRAGMA user_version").Scan(&v); v != versioneDati {
 		t.Error(v)
+	}
+	if _, err := db.Exec("INSERT INTO banche(cliente_id,nome,tipo) VALUES(1,'B','banca'); INSERT INTO movimenti(cliente_id,data,verso,descrizione,categoria,importo,banca) VALUES(1,'2026-01-01','uscita','x','banca',1,1); UPDATE sanitarie SET banca=1"); err != nil {
+		t.Error(err)
 	}
 	db.Exec("PRAGMA user_version=99")
 	if aggiorna(db) == nil {

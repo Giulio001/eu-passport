@@ -27,7 +27,7 @@ func (a *App) protocolla() error {
 		return err
 	}
 	defer tx.Rollback()
-	r, err := tx.Query("SELECT id,cliente_id,verso,substr(registrata,1,4) FROM fatture f WHERE protocollo IS NULL AND NOT ("+manuale+") ORDER BY registrata,data,id")
+	r, err := tx.Query("SELECT id,cliente_id,verso,substr(registrata,1,4) FROM fatture f WHERE protocollo IS NULL AND NOT (" + manuale + ") ORDER BY registrata,data,id")
 	if err != nil {
 		return err
 	}

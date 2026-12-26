@@ -480,3 +480,31 @@ func (p *prova) get(url string) *http.Response {
 	}
 	return x
 }
+
+func TestBanche(t *testing.T) {
+	p, a := nuova(t, t.TempDir())
+	defer a.db.Close()
+	defer p.srv.Close()
+	p.ok("POST", "/api/accesso", `{"password":"una frase lunga"}`)
+	p.ok("POST", "/api/dati/clienti", `{"tipo":"ditta","nome":"Verdi"}`)
+	p.ok("POST", "/api/dati/banche", `{"cliente_id":1,"nome":"Banca A","tipo":"banca","principale":true}`)
+	p.ok("POST", "/api/dati/banche", `{"cliente_id":1,"nome":"Banca B","tipo":"banca","iban":"X"}`)
+	p.ok("POST", "/api/dati/banche", `{"cliente_id":1,"nome":"POS","tipo":"pos"}`)
+	p.ok("POST", "/api/dati/banche", `{"cliente_id":1,"nome":"Libera","tipo":"banca"}`)
+	p.ok("POST", "/api/pagamento", `[{"cliente_id":1,"data":"2026-01-02","verso":"uscita","descrizione":"g","categoria":"personali","importo":100,"iva":0,"banca":3,"conto":"p.banca"}]`)
+	p.ok("POST", "/api/scrittura", `{"id":0,"cliente_id":1,"data":"2026-01-03","descrizione":"s","tipo":"manuale","storno":false,"righe":[["p.b2",50],["p.banca",-50]]}`)
+	for _, x := range []struct{ id, vuole string }{{"1", "principale"}, {"2", "usato"}, {"3", "usato"}, {"9", "non esiste"}} {
+		if s, b := p.json("DELETE", "/api/dati/banche/"+x.id, ""); s != 400 || !strings.Contains(string(b), x.vuole) {
+			t.Error(x.id, s, string(b))
+		}
+	}
+	p.ok("DELETE", "/api/dati/banche/4", "")
+	if s, _ := p.json("POST", "/api/dati/banche", `{"cliente_id":1,"nome":"Y","tipo":"altro"}`); s != 400 {
+		t.Error("accettato un tipo sconosciuto", s)
+	}
+	p.ok("DELETE", "/api/dati/clienti/1", "")
+	var n int
+	if a.db.QueryRow("SELECT count(*) FROM banche").Scan(&n); n != 0 {
+		t.Error("conti rimasti dopo l'eliminazione del cliente", n)
+	}
+}

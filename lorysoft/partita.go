@@ -140,3 +140,26 @@ func (a *App) chiusura(r *http.Request) error {
 	}
 	return nil
 }
+
+// contoLibero impedisce di eliminare un conto bancario o POS già usato: i suoi movimenti resterebbero senza conto.
+func (a *App) contoLibero(id string) error {
+	var usi, altri int
+	var principale bool
+	err := a.db.QueryRow(`SELECT principale,
+		(SELECT count(*) FROM banche x WHERE x.cliente_id=b.cliente_id AND x.id<>b.id),
+		(SELECT count(*) FROM movimenti m WHERE m.cliente_id=b.cliente_id AND (m.banca=b.id OR m.conto='p.b'||b.id))
+		+(SELECT count(*) FROM sanitarie s WHERE s.cliente_id=b.cliente_id AND s.banca=b.id)
+		+(SELECT count(*) FROM scritture s WHERE s.cliente_id=b.cliente_id AND instr(s.righe,'"p.b'||b.id||'"')>0)
+		+(SELECT count(*) FROM chiusure s WHERE s.cliente_id=b.cliente_id AND instr(s.giornale,'"p.b'||b.id||'"')>0)
+		FROM banche b WHERE id=?`, id).Scan(&principale, &altri, &usi)
+	if err != nil {
+		return errUtente{errors.New("questo conto non esiste più")}
+	}
+	if principale && altri > 0 {
+		return errUtente{errors.New("è il conto principale: puoi cambiargli nome, oppure eliminare prima gli altri")}
+	}
+	if !principale && usi > 0 {
+		return errUtente{errors.New("questo conto è già usato in qualche registrazione: puoi cambiargli nome, non eliminarlo")}
+	}
+	return nil
+}

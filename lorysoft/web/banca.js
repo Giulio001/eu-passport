@@ -75,6 +75,8 @@ const Banca = (() => {
     }
     for (const r of out) {
       if (r.scelta) continue; const d = pulito(r.descr), entrata = r.importo > 0, p = passati.get(`${entrata}|${impronta(r.descr)}`);
+      if (c.pos && entrata && /\bPOS\b|BANCOMAT|\bNEXI\b|\bSUMUP\b|\bSATISPAY\b|\bNUMIA\b|\bWORLDLINE\b|CARTE DI CREDITO|INCASSI? CARTE/.test(d)) { Object.assign(r, { scelta: c.pos, certa: true, perche: 'accredito del POS' }); continue; }
+      if (c.giro && /GIROCONTO|GIROFONDI|\bGIRO CONTO\b/.test(d)) { Object.assign(r, { scelta: c.giro[entrata ? 0 : 1], perche: 'giroconto tra i conti' }); continue; }
       if (c.dentista && entrata && /\bPOS\b|BANCOMAT|\bNEXI\b|\bSUMUP\b|CARTE DI CREDITO|INCASSI? CARTE/.test(d)) { Object.assign(r, { scelta: 'no', perche: 'incassi POS: sono già nelle fatture ai pazienti' }); continue; }
       const regola = !entrata && REGOLE.find(x => x[0].test(d)); if (entrata && /VERSAMENTO (DI )?CONTANT/.test(d)) { Object.assign(r, { scelta: 'v', certa: true, perche: 'versamento di contanti' }); continue; }
       if (regola && regola[1] !== 'imposte') { Object.assign(r, { scelta: `n:${regola[1]}|${regola[2]}`, certa: regola[1] !== 'personali' || regola[2] === 'p.cassa', perche: regola[3] }); continue; }

@@ -49,6 +49,12 @@ test('pagamento diviso tra nature, anche parziale', () => {
   const v = [r(15000, 'materiali', 'detraibile'), r(5000, 'carburante', 'detr40')];
   a.deepEqual(F.dividi(f, v, 24400).map(e => [e.natura, e.importo, e.iva]), [['materiali', 18300, 3300], ['carburante', 6100, 440]]);
   for (const p of [1, 777, 10001]) a.equal(F.dividi(f, v, p).reduce((t, e) => t + e.importo, 0), p);
+  // Acconti successivi: ognuno in proporzione, e alla fine ogni voce e l'IVA tornano al centesimo.
+  const w = [r(1500001, 'materiali', 'detraibile'), r(700003, 'attrezzature', 'detraibile'), r(299996, 'carburante', 'detr40')], g = { totale: 3050000, iva: 550000 }, fine = F.dividi(g, w, g.totale);
+  for (const rate of [[1000000, 1000001, 1049999], [333333, 333333, 333333, 2050001], Array(100).fill(30500), [3049999, 1]]) {
+    const t = {}; let prima = 0; for (const p of rate) { const d = F.dividi(g, w, p, prima); a.equal(d.reduce((s, e) => s + e.importo, 0), p); for (const e of d) { const q = fine.find(z => z.natura === e.natura); if (p > 1) a.ok(Math.abs(e.importo - q.importo * p / g.totale) < 3); (t[e.natura] ??= [0, 0])[0] += e.importo; t[e.natura][1] += e.iva; } prima += p; }
+    if (rate.at(-1) > 1) for (const e of fine) a.deepEqual(t[e.natura], [e.importo, e.iva]);
+  }
   // Il contributo cassa fuori dalle righe viene ripartito sul totale.
   a.equal(F.dividi({ totale: 12688, iva: 2288 }, [r(10000, 'collaboratori', 'detraibile')], 12688)[0].iva, 2288);
 });

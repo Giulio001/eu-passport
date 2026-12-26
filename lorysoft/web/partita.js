@@ -35,7 +35,8 @@ const Partita = (() => {
   }
   // Destinazione contabile di una natura di costo.
   function contoDi(natura) { return !natura ? 'p.sospesi' : natura === 'beni' ? 'p.beni' : natura === 'contributi' ? 'p.titolare' : natura === 'imposte' || natura === 'personali' ? 'p.sospesi' : natura; }
-  const liquidita = m => m === 'Contanti' ? 'p.cassa' : 'p.banca';
+  // Conto su cui passa il denaro: contanti in cassa, il resto sulla banca indicata (0 = principale).
+  const liquidita = m => m.metodo === 'Contanti' ? 'p.cassa' : m.banca ? 'p.b' + m.banca : 'p.banca';
   // Divide il costo tra le nature in proporzione; i centesimi residui vanno alla voce maggiore.
   function ripartisci(costo, pesi) {
     const g = {}; for (const p of pesi) g[p.conto] = (g[p.conto] || 0) + p.peso;
@@ -59,7 +60,7 @@ const Partita = (() => {
     const paghe = d.scritture.some(s => s.righe.includes('"p.dipendenti"') || s.righe.includes('"p.inps"'));
     const per = new Map(d.fatture.map(f => [f.id, f])), pagato = {}, usata = {};
     for (const m of [...d.movimenti].sort((a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : a.id - b.id)) {
-      const f = per.get(m.fattura_id), e = m.verso === 'entrata', s = e ? 1 : -1, denaro = liquidita(m.metodo), rif = { movimento: m.id };
+      const f = per.get(m.fattura_id), e = m.verso === 'entrata', s = e ? 1 : -1, denaro = liquidita(m), rif = { movimento: m.id };
       if (f) {
         pagato[f.id] = (pagato[f.id] || 0) + m.importo; const fin = f.totale ? C.tondo(f.ritenuta * pagato[f.id] / f.totale) : 0, rit = fin - (usata[f.id] || 0); usata[f.id] = fin;
         add(m.data, m.descrizione, e ? 'incasso' : 'pagamento', [[denaro, s * (m.importo - rit)], [e ? 'p.rit_subite' : 'p.erario_rit', s * rit], [e ? 'p.clienti' : 'p.fornitori', -s * m.importo]], rif); continue;
@@ -70,7 +71,7 @@ const Partita = (() => {
     for (const s of d.sanitarie) {
       const t = s.esente + s.imponibile + s.iva + s.bollo;
       add(s.data, `Fattura ${s.numero} a paziente`, 'vendita', [['p.pazienti', t], ['r.sanitari', -s.esente - s.imponibile], ['p.iva_debito', -s.iva], ['r.bolli', -s.bollo]], { sanitaria: s.id });
-      if (s.incassata) add(s.incassata, `Incasso fattura ${s.numero} a paziente`, 'incasso', [[liquidita(s.metodo), t], ['p.pazienti', -t]], { sanitaria: s.id });
+      if (s.incassata) add(s.incassata, `Incasso fattura ${s.numero} a paziente`, 'incasso', [[liquidita(s), t], ['p.pazienti', -t]], { sanitaria: s.id });
     }
     for (let a = +d.inizio; a <= +fine; a++) {
       if (d.chiusure[a]) continue;
@@ -106,6 +107,6 @@ const Partita = (() => {
   }
   // Il saldo di cassa non può mai essere negativo: restituisce il primo giorno in cui lo è.
   function cassaNegativa(g, anno) { let t = 0; const giorni = {}; for (const x of g) for (const [k, n] of x.righe) if (k === 'p.cassa') giorni[x.data] = (giorni[x.data] || 0) + n; for (const d of Object.keys(giorni).sort()) { t += giorni[d]; if (t < 0 && d.startsWith(anno)) return { data: d, saldo: t }; } return null; }
-  return { ATTIVO, PASSIVO, CONTO_EC, PIANO, NATURA, economico, voce, contoDi, giornale, saldi, bilancio, cassaNegativa };
+  return { ATTIVO, PASSIVO, CONTO_EC, PIANO, NATURA, economico, voce, contoDi, liquidita, giornale, saldi, bilancio, cassaNegativa };
 })();
 if (typeof module !== 'undefined') module.exports = Partita;
