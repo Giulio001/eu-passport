@@ -147,7 +147,13 @@ func apri(dir string) (*App, error) {
 		db.Close()
 		return nil, err
 	}
-	return &App{db: db, dir: dir, esci: make(chan struct{}, 1)}, nil
+	a := &App{db: db, dir: dir, esci: make(chan struct{}, 1)}
+	// Un'importazione interrotta lascia fatture già registrate ma senza numero di protocollo.
+	if err := a.protocolla(); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return a, nil
 }
 
 const versioneDati = 4

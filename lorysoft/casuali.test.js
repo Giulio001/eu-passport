@@ -4,7 +4,7 @@ const elem = () => new Proxy(function () {}, { get: (t, k) => k === Symbol.toPri
 function programma() {
   const x = vm.createContext({ console, Intl, Date, Math, JSON, CSS: { escape: s => s }, document: { querySelector: elem, addEventListener() {}, createElement: elem, activeElement: null, body: elem() }, addEventListener() {}, setTimeout() {}, setInterval() {}, scrollTo() {}, performance, URL, Blob, FormData });
   for (const f of ['base', 'fisco', 'calcoli', 'app', 'report', 'esporta', 'correggi', 'partita', 'doppia', 'banca', 'lavoro']) vm.runInContext(fs.readFileSync(`${__dirname}/web/${f}.js`, 'utf8'), x, { filename: f });
-  vm.runInContext('globalThis.G = { P, F, C, giornaleDi, residuo, dovuto, calcolaLiquidazione, dividiPagamento, associate, conti, fogli, buchi, controlli, trova, async metti(d) { D = d; api = async () => d; await carica(); } }', x); return x.G;
+  vm.runInContext(`globalThis.G = { P, F, C, giornaleDi, residuo, dovuto, calcolaLiquidazione, dividiPagamento, associate, conti, fogli, partiteDi: partite, schedaDi(c, k) { vista.pk = k; const h = conti.partite(c, '2025'); vista.pk = ''; return h; }, buchi, controlli, trova, async metti(d) { D = d; api = async () => d; await carica(); } }`, x); return x.G;
 }
 
 // Generatore ripetibile: lo stesso seme dà sempre gli stessi dati.
@@ -60,4 +60,10 @@ test('controlli e ricerca', async () => {
   Object.assign(d, { sanitarie: [], cespiti: [], righe: [], aliquote: [], fatture: [f(1, {}), f(2, { numero: '1' }), f(3, { annullata: 1 }), f(4, { registrata: '2026-01-02' })], movimenti: [m(1), m(2), m(3, { fattura_id: 1, metodo: 'Contanti', importo: 250000 }), m(4, { fattura_id: 1, metodo: 'Contanti', importo: 250000 }), m(5, { fattura_id: 2, importo: 700000 }), m(6, { fattura_id: 3 })] }); await G.metti(d);
   const t = G.controlli(d.clienti[0], '2026').map(x => x[0]).join('\n'); for (const r of [/Contanti da 5.000,00.€/, /Movimenti forse registrati due volte: Affitto/, /Fatture forse registrate due volte: 1 Dental/, /più del dovuto: fattura 1/, /fatture annullate: 3/, /prima della loro data: 4/]) a.match(t, r);
   a.equal(G.controlli(d.clienti[0], '2025').length, 0); a.equal(G.trova('dental').length, 4); a.equal(G.trova('10,00').filter(x => x[0] === 'Movimento').length, 3); a.equal(G.trova('d').length, 0);
+});
+test('nomi con virgolette e codice HTML non rompono le schermate', async () => {
+  const G = programma(), { d } = archivio(3, G), cattivo = `D'Amico & "Figli" <img src=x onerror=alert(1)> \\`, piena = x => { for (const k of Object.keys(x)) if (typeof x[k] === 'string' && /^(nome|controparte|controparte_codice|numero|descrizione|paziente|titolo|cf|piva)$/.test(k)) x[k] = cattivo + x[k]; };
+  for (const t of ['clienti', 'fatture', 'righe', 'sanitarie', 'cespiti']) d[t].forEach(piena); d.movimenti = [{ id: 1, cliente_id: 1, fattura_id: null, data: '2025-03-01', verso: 'uscita', descrizione: cattivo, categoria: cattivo, metodo: cattivo, importo: 1000, iva: 0, conto: cattivo, deducibile: null }];
+  await G.metti(d); const c = d.clienti[0], prova = (h, k) => { a.ok(!/<img/i.test(h), k); for (const t of h.match(/<[a-z][^<>]*>/gi) || []) a.ok(/^<[a-z][a-z0-9]*(\s+[a-z-]+(="[^"]*")?)*\s*\/?>$/i.test(t), `${k}: ${t}`); };
+  for (const k of Object.keys(G.conti)) prova(G.conti[k](c, '2025'), k); const v = G.partiteDi(c); for (const x of v) prova(G.schedaDi(c, x.k), 'scheda');
 });

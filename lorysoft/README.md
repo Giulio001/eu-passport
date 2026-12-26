@@ -12,6 +12,8 @@ Gestionale per un commercialista che lavora da solo: clienti, scadenze, pratiche
 
 Con **Cerca** (o Ctrl+K) trovi clienti, fornitori, fatture e importi.
 
+Se resti fermo per un po' il programma si blocca: inserisci la password e riprendi da dove eri, senza perdere quello che stavi scrivendo.
+
 Per chiudere usa **Chiudi programma**: chiudere la scheda del browser non basta.
 
 ## Che cosa calcola

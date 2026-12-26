@@ -23,3 +23,11 @@ func TestFoglio(t *testing.T) {
 		t.Error(s)
 	}
 }
+
+func FuzzFoglio(f *testing.F) {
+	f.Add([]byte(`<worksheet><sheetData><row><c r="A1"><v>1</v></c><c r="ZZZ1" t="s"><v>-1</v></c></row></sheetData></worksheet>`), []byte(`<sst><si><t>a</t></si></sst>`))
+	f.Fuzz(func(t *testing.T, foglio, testi []byte) {
+		leggiFoglio(foglio)
+		leggiFoglio(fileZip(t, "xl/worksheets/sheet1.xml", foglio, "xl/sharedStrings.xml", testi))
+	})
+}

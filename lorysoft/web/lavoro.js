@@ -183,7 +183,7 @@ function formCerca() {
   i.addEventListener('input', e => { e.stopPropagation(); const v = trova(i.value), M = 40; $('#cr', w).innerHTML = i.value.trim().length < 2 ? '' : v.length ? `<ul class="lista">${v.slice(0, M).map(([t, n, d, az, id]) => `<li><span><small>${t}</small><br>${bt(az, n, id, 'link')}${d ? `<br><small>${esc(d)}</small>` : ''}</span></li>`).join('')}</ul>${v.length > M ? `<p class="tenue">Altri ${v.length - M} risultati: scrivi qualche lettera in più.</p>` : ''}` : '<p class="tenue">Nessun risultato.</p>'; });
   i.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('#cr button', w)?.click(); } });
 }
-addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && D.clienti && !finestra().open) { e.preventDefault(); formCerca(); } });
+addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && D.clienti && !finestra().open && !$('#blocco').open) { e.preventDefault(); formCerca(); } });
 fogli.partite = c => [['Tipo', 'Nome', 'P. IVA o C.F.', 'Documenti', 'Totale', 'Saldo aperto', 'Scaduto'], ...partite(c).map(x => [x.verso === 'emessa' ? 'Cliente' : 'Fornitore', x.nome, x.codice, x.fatture.length, E(C.somma(x.fatture, dovuto)), E(x.saldo), E(Math.max(x.scaduto, 0))])];
 Object.assign(azioni, {
   cerca: () => formCerca(), trovaIn: k => { const [c, s, a] = k.split('|'); if (finestra().open) finestra().close(); vai('contabilita', { id: +c, s, anno: a }); },

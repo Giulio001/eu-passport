@@ -14,8 +14,9 @@ async function api(metodo, url, corpo) {
   let r;
   try { r = await fetch('/api/' + url, o); } catch { throw Error('Il programma è chiuso. Riaprilo con un doppio clic.'); }
   const v = await r.json().catch(() => ({ errore: 'Risposta non valida' }));
-  if (r.status === 401) { finestra().close(); mostraAccesso(true); }
+  if (r.status === 401 && url !== 'accesso') { if (D.clienti) { bloccaSchermo(); throw Error('Il programma si era bloccato: quello che hai scritto è ancora qui. Premi di nuovo il pulsante.'); } mostraAccesso(true); }
   if (!r.ok) throw Error(v.errore);
+  if (metodo !== 'GET' && !/^(accesso|blocca|esci|foglio|excel)/.test(url)) canale?.postMessage('cambiato');
   return v;
 }
 // annulla: funzione che ripristina quanto appena eliminato.

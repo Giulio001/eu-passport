@@ -19,7 +19,7 @@ const di = (t, id) => D[t].filter(x => x.cliente_id === id);
 const attivi = () => D.clienti.filter(c => !c.archiviato).sort((a, b) => a.nome.localeCompare(b.nome, 'it'));
 const optClienti = attuale => [['', 'Scegli il cliente…'], ...D.clienti.filter(c => !c.archiviato || c.id === attuale).sort((a, b) => a.nome.localeCompare(b.nome, 'it')).map(c => [c.id, c.nome])];
 const nomeCliente = id => `<button class="link" data-az="cliente" data-id="${id}">${esc(cl(id).nome)}</button>`;
-const bt = (az, testo, id = '', cls = '') => `<button class="${cls}" data-az="${az}" data-id="${id}">${esc(testo)}</button>`;
+const bt = (az, testo, id = '', cls = '') => `<button class="${cls}" data-az="${az}" data-id="${esc(id)}">${esc(testo)}</button>`;
 const etichetta = (lista, v) => (lista.find(x => x[0] === v) || [, v])[1];
 // Il professionista e l'impresa hanno percentuali e limiti diversi.
 const professionista = c => c.tipo !== 'societa_capitali' && (!!c.dentista || c.attivita === 'professionista');
@@ -93,6 +93,7 @@ const pagine = {
     const sc = D.scadenze.filter(s => !s.fatta && s.data <= fra(g) && att(s)).sort(perData), pr = D.pratiche.filter(p => !/Inviata|Conclusa/.test(p.stato) && att(p));
     const con = attivi().filter(c => c.tipo !== 'privato' && di('fatture', c.id).length).map(c => [c, passi(c, oggi().slice(0, 4))]).filter(x => x[1].length), co = D.compensi.filter(c => !c.incassato), man = attivi().map(c => [c, mancanze(c)]).filter(x => x[1].length);
     return testa('Oggi', bt('nuovaScadenza', 'Nuova scadenza') + bt('importaXML', 'Importa fatture XML', '', 'primo'), new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))
+      + promemoriaCopia()
       + blocco(`Scadenze: in ritardo e nei prossimi ${g} giorni`, tabScadenze(sc, true, 'Nessuna scadenza in arrivo.'), D.scadenze.length ? '' : bt('proponi', 'Crea le scadenze dell’anno', '', 'primo'))
       + blocco('Pratiche aperte', tabPratiche(pr, true, 'Nessuna pratica aperta.'), bt('nuovaPratica', 'Nuova pratica'))
       + (con.length ? blocco('Contabilità da completare', tabella(['Cliente', 'Da fare', ''], con.map(([c, p]) => `<tr><td>${nomeCliente(c.id)}</td><td>${p.map(x => esc(x[0])).join('<br>')}</td><td class="fine">${bt('apriConti', 'Apri', c.id, 'piccolo')}</td></tr>`))) : '')
@@ -157,6 +158,11 @@ const pagine = {
   }
 };
 
+// Le copie giornaliere stanno sullo stesso computer: se si rompe il disco serve quella scaricata.
+function promemoriaCopia() {
+  const u = D.impostazioni.ultima_copia, n = u ? Math.round((new Date(oggi()) - new Date(u)) / 864e5) : null; if (!D.fatture.length && !D.movimenti.length && !D.sanitarie.length || n !== null && n < 15) return '';
+  return `<p class="avviso">${n === null ? 'Non hai ancora scaricato una copia di sicurezza.' : `L’ultima copia di sicurezza è di ${n} giorni fa.`} Se il computer si rompe, i dati si recuperano solo da lì. <a href="/api/backup">Scarica copia</a> e tienila su una chiavetta o un altro disco.</p>`;
+}
 function regoleCosti() {
   const y = oggi().slice(0, 4), g = regole(), v = (k, c) => pct(F.regola(`${k}.${c}`, y, g));
   const cond = (k, n) => [n.trac && 'serve un pagamento tracciabile', k === 'vitto' && `professionisti: massimo ${pct(F.regola('vitto_limite', y, g))} dei compensi`, k === 'rappresentanza' && `professionisti: massimo ${pct(F.regola('rappresentanza_limite', y, g))} dei compensi; imprese: 1,5% dei ricavi`, k === 'formazione' && `professionisti: massimo ${F.regola('formazione_limite', y, g).toLocaleString('it-IT')} € all’anno`].filter(Boolean).join('; ');
@@ -557,6 +563,39 @@ document.addEventListener('input', e => {
 });
 // Gli errori delle azioni avviate da una scelta di file non passano dal gestore dei clic.
 addEventListener('unhandledrejection', e => messaggio(e.reason?.message || 'Operazione non riuscita', 1));
+
+// ---------- Blocco automatico ----------
+// Il blocco copre lo schermo ma conserva la pagina e ciò che stavi scrivendo: dopo la password riprendi da lì.
+const canale = globalThis.BroadcastChannel && new BroadcastChannel('lorysoft');
+let attivita = Date.now(), segnalata = 0;
+async function bloccaSchermo(perInattivita) {
+  const s = $('#blocco'); if (s.open || !D.clienti) return;
+  s.innerHTML = '<form class="accesso"><h1>LorySoft è bloccato</h1><p>Inserisci la password per riprendere da dove eri rimasto. Quello che stavi scrivendo è ancora qui.</p><div class="blocco"><div><label for="pwb">Password</label><input id="pwb" type="password" required autocomplete="current-password"></div><div class="errore" role="alert" hidden style="margin:0"></div><button class="primo" style="justify-content:center">Riprendi</button></div></form>';
+  s.showModal(); $('#pwb').focus(); if (perInattivita) api('POST', 'blocca').catch(() => {});
+  $('form', s).onsubmit = async e => { e.preventDefault(); const r = $('.errore', s), b = $('button', s); b.disabled = true; r.hidden = true;
+    try { await api('POST', 'accesso', { password: $('#pwb').value }); attivita = Date.now(); s.close(); s.innerHTML = ''; canale?.postMessage('sbloccato'); if (!finestra().open) await ricarica(); } catch (x) { r.textContent = x.message; r.hidden = false; b.disabled = false; } };
+}
+$('#blocco').addEventListener('cancel', e => e.preventDefault());
+$('#blocco').addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); } });
+for (const t of ['keydown', 'pointerdown', 'wheel']) document.addEventListener(t, () => { attivita = Date.now(); }, { capture: true, passive: true });
+function controllaAttivita() {
+  if (!D.clienti || $('#blocco').open) return;
+  if (Date.now() - attivita > (+D.impostazioni.minuti_blocco || 30) * 6e4) return bloccaSchermo(true);
+  // Chi scrive a lungo non fa richieste: si avvisa il programma che c'è ancora qualcuno.
+  if (attivita > segnalata) { segnalata = Date.now(); canale?.postMessage('attivo'); api('GET', 'stato').catch(() => {}); }
+}
+setInterval(controllaAttivita, 20000);
+// Con il computer in sospensione i timer si fermano: si controlla appena la pagina torna visibile.
+document.addEventListener('visibilitychange', () => { if (!document.hidden) controllaAttivita(); });
+// Due schede aperte: quella non in uso si aggiorna quando l'altra salva qualcosa.
+let superata = false;
+async function allinea() { if (!superata || !D.clienti || finestra().open || $('#blocco').open) return; superata = false; await carica(); disegna(); }
+if (canale) canale.onmessage = e => {
+  if (e.data === 'attivo') attivita = segnalata = Date.now();
+  else if (e.data === 'sbloccato') { attivita = Date.now(); if ($('#blocco').open) { $('#blocco').close(); $('#blocco').innerHTML = ''; } }
+  else if (e.data === 'cambiato') { superata = true; allinea().catch(() => {}); }
+};
+finestra().addEventListener('close', () => setTimeout(() => allinea().catch(() => {})));
 
 function mostraAccesso(configurato) {
   D = {}; estratto = null; $('#menu').hidden = true;

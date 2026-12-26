@@ -645,6 +645,10 @@ func (a *App) backup(w http.ResponseWriter, r *http.Request) {
 		scrivi(w, nil, err)
 		return
 	}
+	// La data serve al promemoria nella pagina Oggi.
+	if err := a.imposta("ultima_copia", time.Now().Format("2006-01-02")); err != nil {
+		log.Print(err)
+	}
 	w.Header().Set("Content-Disposition", `attachment; filename="backup-lorysoft-`+time.Now().Format("2006-01-02")+`.zip"`)
 	http.ServeFile(w, r, zf)
 }
