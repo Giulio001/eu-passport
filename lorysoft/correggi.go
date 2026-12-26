@@ -114,16 +114,17 @@ func (a *App) scriviFattura(r *http.Request) (any, error) {
 	if f.ID > 0 {
 		var annullata bool
 		var registrata string
-		var protocollo int64
-		if err := tx.QueryRow("SELECT cliente_id,verso,annullata,registrata,protocollo,EXISTS(SELECT 1 FROM originali WHERE fattura_id=f.id) FROM fatture f WHERE id=?", f.ID).
-			Scan(&f.ClienteID, &f.Verso, &annullata, &registrata, &protocollo, &importata); err != nil {
+		var protocollo sql.NullInt64
+		var libera bool
+		if err := tx.QueryRow("SELECT cliente_id,verso,annullata,registrata,protocollo,EXISTS(SELECT 1 FROM originali WHERE fattura_id=f.id),"+manuale+" FROM fatture f WHERE id=?", f.ID).
+			Scan(&f.ClienteID, &f.Verso, &annullata, &registrata, &protocollo, &importata, &libera); err != nil {
 			return nil, errUtente{errors.New("questa fattura non esiste più")}
 		}
 		if annullata {
 			return nil, errUtente{errors.New("una fattura annullata non si può correggere")}
 		}
 		if f.Registrata != registrata {
-			if err := spostabile(tx, &f, registrata[:4], protocollo); err != nil {
+			if err := spostabile(tx, &f, registrata[:4], protocollo.Int64, libera); err != nil {
 				return nil, err
 			}
 		}
@@ -159,9 +160,13 @@ func (a *App) scriviFattura(r *http.Request) (any, error) {
 }
 
 // spostabile controlla che la nuova data di registrazione resti tra quelle dei protocolli vicini.
-func spostabile(tx *sql.Tx, f *fatturaScritta, anno string, protocollo int64) error {
+func spostabile(tx *sql.Tx, f *fatturaScritta, anno string, protocollo int64, libera bool) error {
 	if f.Registrata[:4] != anno {
 		return errUtente{errors.New("la registrazione non può passare a un altro anno: elimina la fattura e registrala di nuovo")}
+	}
+	// Con la numerazione manuale l'ordine lo decide chi tiene la contabilità.
+	if libera {
+		return nil
 	}
 	var prima, dopo string
 	if err := tx.QueryRow("SELECT coalesce(max(CASE WHEN protocollo<? THEN registrata END),''),coalesce(min(CASE WHEN protocollo>? THEN registrata END),'9999') FROM fatture WHERE "+serie,
@@ -169,7 +174,7 @@ func spostabile(tx *sql.Tx, f *fatturaScritta, anno string, protocollo int64) er
 		return err
 	}
 	if f.Registrata < prima || f.Registrata > dopo {
-		return errUtente{errors.New("con questa data i protocolli non sarebbero più in ordine: scegli una data tra quelle delle registrazioni vicine")}
+		return errUtente{errors.New("con questa data i protocolli non sarebbero più in ordine: scegli una data tra quelle delle registrazioni vicine, oppure cambia l'ordine da “Protocolli”")}
 	}
 	return nil
 }

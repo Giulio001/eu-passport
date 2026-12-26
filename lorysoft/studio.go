@@ -27,7 +27,7 @@ var predefinite = map[string]string{
 	"bollo_importo": "2", "bollo_soglia": "77,47",
 	"mesi_non": "36", "mesi_poco": "36", "mesi_abbastanza": "24", "mesi_molto": "6",
 	"giorni_preavviso": "30", "minuti_blocco": "30", "anni_conservazione": "10",
-	"conti": "{}", "piano": "{}", "regole": "{}",
+	"conti": "{}", "piano": "{}", "regole": "{}", "voci": "{}", "protocollo_manuale": "0",
 	"categorie_entrata": "Prestazioni professionali\nVendite\nRimborsi\nAltre entrate",
 }
 
@@ -199,6 +199,10 @@ func (a *App) rotteStudio(m *http.ServeMux) {
 				}
 			}
 		}
+		// Tornando alla numerazione automatica, le fatture ancora senza numero lo ricevono subito.
+		if _, ok := in["protocollo_manuale"]; ok && err == nil {
+			err = a.protocolla()
+		}
 		scrivi(w, true, err)
 	})
 	m.HandleFunc("GET /api/regole", func(w http.ResponseWriter, r *http.Request) {
@@ -260,6 +264,12 @@ func controllaImpostazione(k, v string) error {
 		}
 		return nil
 	}
+	if k == "protocollo_manuale" {
+		if v != "0" && v != "1" {
+			return errUtente{errors.New("scelta non valida")}
+		}
+		return nil
+	}
 	if k == "conti" {
 		var x map[string]string
 		if json.Unmarshal([]byte(v), &x) != nil {
@@ -271,6 +281,21 @@ func controllaImpostazione(k, v string) error {
 		var x map[string]map[string]string
 		if json.Unmarshal([]byte(v), &x) != nil {
 			return errUtente{errors.New("piano dei conti non valido")}
+		}
+		return nil
+	}
+	if k == "voci" {
+		var x map[string]struct {
+			N, E      string
+			P, I, Iva float64
+		}
+		if json.Unmarshal([]byte(v), &x) != nil {
+			return errUtente{errors.New("voci di costo non valide")}
+		}
+		for _, r := range x {
+			if strings.TrimSpace(r.N) == "" || r.E == "" || min(r.P, r.I, r.Iva) < 0 || max(r.P, r.I, r.Iva) > 100 {
+				return errUtente{errors.New("una voce di costo non è valida")}
+			}
 		}
 		return nil
 	}

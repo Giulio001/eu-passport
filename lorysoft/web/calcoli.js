@@ -55,7 +55,7 @@ const Calcoli = (() => {
       else if (x.verso === 'entrata') altre += n;
       else {
         const v = voci[x.categoria] ??= { speso: 0, deducibile: 0, avvisi: new Set() }, d = F.deducibilita(x, ctx);
-        v.speso += n; v.deducibile += Math.round(n * d.pct / 100); if (d.avviso) v.avvisi.add(d.avviso);
+        v.speso += n; v.deducibile += F.tondo(n * d.pct / 100); if (d.avviso) v.avvisi.add(d.avviso);
       }
     }
     const compensi = paz + altre;
@@ -94,7 +94,7 @@ const Calcoli = (() => {
     for (const m of [...movimenti].filter(m => f.has(m.fattura_id)).sort((a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : a.id - b.id)) {
       const x = f.get(m.fattura_id); pagate[x.id] = (pagate[x.id] || 0) + m.importo;
       // Si calcola sul totale pagato finora: i centesimi non si perdono tra più pagamenti.
-      const finora = Math.round(x.ritenuta * pagate[x.id] / x.totale), q = finora - (usate[x.id] || 0); usate[x.id] = finora;
+      const finora = F.tondo(x.ritenuta * pagate[x.id] / x.totale), q = finora - (usate[x.id] || 0); usate[x.id] = finora;
       if (!m.data.startsWith(anno + '-')) continue;
       const k = m.data.slice(0, 7) + '|' + x.id, e = g[k] ??= { periodo: m.data.slice(0, 7), fattura: x, pagato: 0, ritenuta: 0 }; e.pagato += m.importo; e.ritenuta += q;
     }
@@ -144,6 +144,6 @@ const Calcoli = (() => {
     const d = new Date(iso + 'T00:00:00Z');
     return /^\d{4}-\d\d-\d\d$/.test(iso) && !isNaN(d) && d.toISOString().slice(0, 10) === iso ? iso : null;
   }
-  return { somma, euroInCent, numero, pivaValida, cfValido, parcella, netto, quota, quotaDeducibile, riepilogo, proRata, lavorativo, versamento, ritenute, INTEGRAZIONE, liquidazione, piuMesi, csv, dataISO };
+  return { tondo: F.tondo, somma, euroInCent, numero, pivaValida, cfValido, parcella, netto, quota, quotaDeducibile, riepilogo, proRata, lavorativo, versamento, ritenute, INTEGRAZIONE, liquidazione, piuMesi, csv, dataISO };
 })();
 if (typeof module !== 'undefined') module.exports = Calcoli;

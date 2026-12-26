@@ -180,7 +180,11 @@ func (a *App) aggiungiOriginali(z *zip.Writer, cliente, anno string) (int, error
 			return 0, err
 		}
 		registro := map[any]string{"emessa": "vendite", "ricevuta": "acquisti"}[f["verso"]]
-		w, err := z.Create(fmt.Sprintf("fatture/%s-%s/%05d-%s", registro, f["registrata"].(string)[:4], f["protocollo"], nome))
+		prot := "senza-numero-" + fmt.Sprint(f["id"])
+		if n, ok := f["protocollo"].(int64); ok {
+			prot = fmt.Sprintf("%05d", n)
+		}
+		w, err := z.Create(fmt.Sprintf("fatture/%s-%s/%s-%s", registro, f["registrata"].(string)[:4], prot, nome))
 		if err == nil {
 			_, err = w.Write(dati)
 		}

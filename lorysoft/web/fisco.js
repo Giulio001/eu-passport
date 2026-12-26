@@ -3,7 +3,7 @@
 // per questo qui non ci sono riferimenti di articolo. Le variazioni future si registrano nelle Impostazioni.
 const Fisco = (() => {
   // p: % professionisti, i: % imprese, iva: % di IVA detraibile per chi la detrae (100 se assente),
-  // trac: data da cui serve il pagamento tracciabile, fuori: non entra nel reddito dell'attività,
+  // trac: data da cui serve il pagamento tracciabile (tracI se per le imprese è diversa), estero: all'estero il contante è ammesso, fuori: non entra nel reddito dell'attività,
   // valuta: non si può decidere dalla sola natura.
   const NATURE = {
     materiali: { n: 'Materiali e farmaci', p: 100, i: 100, chi: /compositi?|anestetic|impiant[io] dental|guant|mascherin|sterilizz|disinfett|materiale (dentale|odonto|sanitario)|fres[ea]|alginat|silicon|farmac|monouso|dental/i },
@@ -29,11 +29,11 @@ const Fisco = (() => {
     auto: { n: 'Auto: bollo, assicurazione, riparazioni', p: 20, i: 20, iva: 40, chi: /autovettur|pneumatic|tagliando|autofficin|carrozzer|\btarga\b/i, nota: 'Una sola auto per professionista. Per agenti di commercio e auto date ai dipendenti le percentuali sono diverse.' },
     carburante: { n: 'Carburante e ricariche dell’auto', p: 20, i: 20, iva: 40, trac: '2018-07-01', chi: /carburant|benzin|gasolio|\bdiesel\b|rifornimento|ricarica (auto|elettric)/i },
     noleggio_auto: { n: 'Noleggio o leasing auto', p: 20, i: 20, iva: 40, chi: /noleggio (auto|a lungo termine|veicol)|leasing auto/i, nota: 'Controlla il massimale annuo del canone: il programma non lo applica.' },
-    vitto: { n: 'Ristoranti e alberghi', p: 75, i: 75, trac: '2025-06-18', chi: /ristorant|\bpranzo\b|\bcena\b|pasti|hotel|albergo|pernottament|soggiorno|\bbar\b/i, nota: 'Se è un pranzo offerto a clienti usa “Omaggi e rappresentanza”. Per le trasferte dei dipendenti le regole sono diverse.' },
-    taxi: { n: 'Taxi e noleggio con conducente', p: 100, i: 100, trac: '2025-06-18', chi: /\btaxi\b|\bncc\b/i },
+    vitto: { n: 'Ristoranti e alberghi', p: 75, i: 75, trac: '2025-06-18', estero: true, chi: /ristorant|\bpranzo\b|\bcena\b|pasti|hotel|albergo|pernottament|soggiorno|\bbar\b/i, nota: 'Se è un pranzo offerto a clienti usa “Omaggi e rappresentanza”. Per le trasferte dei dipendenti le regole sono diverse.' },
+    taxi: { n: 'Taxi e noleggio con conducente', p: 100, i: 100, trac: '2025-06-18', estero: true, chi: /\btaxi\b|\bncc\b/i },
     viaggi: { n: 'Treni, aerei e altri viaggi', p: 100, i: 100, chi: /bigliett|treno|\bvolo\b|trenitalia|\bitalo\b/i },
     trasporti: { n: 'Trasporto, spedizioni e corrieri', p: 100, i: 100, chi: /(?<!document[oi] di )trasport|spedizion|corrier|affrancatur|raccomandat|recapito|\bdhl\b|\bbrt\b|bartolini|\bfedex\b|\bgls\b|\btnt\b|\bsda\b/i, nota: 'Il trasporto aggiunto a un acquisto segue il costo del bene: usa questa voce per corrieri e spedizioni a parte.' },
-    rappresentanza: { n: 'Omaggi e rappresentanza', p: 100, i: 100, iva: 0, trac: '2025-06-18', chi: /omaggi|cesti natalizi|strenna|\bregal[oi]\b/i },
+    rappresentanza: { n: 'Omaggi e rappresentanza', p: 100, i: 100, iva: 0, trac: '2025-06-18', tracI: '2025-01-01', nota: 'Omaggi fino a 50 € l’uno: l’IVA è detraibile, scegli il codice IVA a mano. Per le imprese il costo di questi omaggi è deducibile per intero.', chi: /omaggi|cesti natalizi|strenna|\bregal[oi]\b/i },
     pubblicita: { n: 'Pubblicità e sito web', p: 100, i: 100, chi: /pubblicit|inserzion|google ads|sito web|volantin|insegna|campagna|social/i },
     banca: { n: 'Spese bancarie e commissioni POS', p: 100, i: 100, chi: /commission|canone pos|tenuta conto|spese bancarie/i },
     interessi: { n: 'Interessi su finanziamenti dell’attività', p: 100, i: 100, nota: 'Per le società di capitali vale anche il limite legato al risultato operativo: verificalo.' },
@@ -54,8 +54,8 @@ const Fisco = (() => {
   };
   // Codice IVA ricavato dalla fattura quando non è stato scelto a mano.
   function codiceIVA(riga, regimeFornitore, natura, detrae) {
-    if (riga.aliquota > 0) { const d = detrae ? NATURE[natura]?.iva ?? 100 : 0; return d === 100 ? 'detraibile' : d === 40 ? 'detr40' : 'indetraibile'; }
-    if (regimeFornitore === 'RF19' && !/^N[346]/.test(riga.natura_iva)) return 'forfettario';
+    if (riga.aliquota > 0) { const d = detrae ? NATURE[natura]?.iva ?? 100 : 0; return d === 100 ? 'detraibile' : d === 50 ? 'detr50' : d === 40 ? 'detr40' : 'indetraibile'; }
+    if (/^RF(19|21)$/.test(regimeFornitore) && !/^N[346]/.test(riga.natura_iva)) return 'forfettario';
     return { N3: 'nonimp', N4: 'esente', N5: 'margine', N6: 'inversione' }[riga.natura_iva.slice(0, 2)] || 'fuori';
   }
   // Rivalsa, bollo, trasporto e simili seguono la voce principale della fattura.
@@ -76,12 +76,15 @@ const Fisco = (() => {
     v.forEach(x => { x.auto = codiceIVA(x.r, fattura.regime_fornitore, x.natura, detrae); x.codice = x.scelto || x.auto; });
     return v;
   }
+  // Arrotonda allo stesso modo importi positivi e negativi: una nota di credito annulla la fattura al centesimo.
+  // Il milionesimo in più corregge i mezzi centesimi che il computer rappresenta appena sotto.
+  const tondo = n => n < 0 ? -Math.round(1e-6 - n) : Math.round(n + 1e-6);
   // Divide un pagamento tra le nature di costo; la somma coincide sempre con l'importo pagato.
   function dividi(fattura, ass, pagato) {
     const iva = x => x.r.importo * x.r.aliquota / 100, sommaIva = ass.reduce((t, x) => t + iva(x), 0), sommaLordo = ass.reduce((t, x) => t + x.r.importo + iva(x), 0), g = {};
     for (const x of ass) { const e = g[x.natura] ??= { natura: x.natura, lordo: 0, iva: 0 }; e.lordo += x.r.importo + iva(x); e.iva += iva(x) * IVA[x.codice].d / 100; }
     const out = Object.values(g), quota = fattura.totale ? pagato / fattura.totale : 0;
-    out.forEach(e => { e.importo = Math.round(sommaLordo ? pagato * e.lordo / sommaLordo : 0); e.iva = Math.round(sommaIva ? e.iva * fattura.iva / sommaIva * quota : 0); });
+    out.forEach(e => { e.importo = tondo(sommaLordo ? pagato * e.lordo / sommaLordo : 0); e.iva = tondo(sommaIva ? e.iva * fattura.iva / sommaIva * quota : 0); });
     out.sort((a, b) => Math.abs(b.importo) - Math.abs(a.importo));
     out[0].importo += pagato - out.reduce((t, e) => t + e.importo, 0);
     return out.filter(e => e.importo);
@@ -97,6 +100,9 @@ const Fisco = (() => {
   const PERSONALI = 'Versamenti personali e finanziamenti ricevuti';
   // Limiti in percentuale o in euro, modificabili per anno come le percentuali.
   const LIMITI = {
+    forf_limite: { n: 'Forfettario: incassi oltre cui si esce dall’anno dopo, in euro', v: 85000 },
+    forf_uscita: { n: 'Forfettario: incassi oltre cui si esce subito, in euro', v: 100000 },
+    versamento_minimo: { n: 'IVA e ritenute: importo fino a cui si può rinviare il versamento, in euro', v: 100 },
     contanti_limite: { n: 'Contanti: importo da cui sono vietati, in euro', v: 5000 },
     vitto_limite: { n: 'Ristoranti e alberghi, professionisti: % dei compensi', v: 2 },
     rappresentanza_limite: { n: 'Rappresentanza, professionisti: % dei compensi', v: 1 },
@@ -127,8 +133,9 @@ const Fisco = (() => {
     if (m.deducibile != null) return { pct: m.deducibile, avviso: 'Percentuale indicata a mano' };
     if (!nat) return { pct: 0, avviso: 'Natura del costo da indicare' };
     if (nat.valuta) return { pct: 0, avviso: 'Costo da valutare: indica la percentuale' };
-    if (nat.trac && m.data >= nat.trac) {
-      if (m.metodo === 'Contanti') return { pct: 0, avviso: 'Pagato in contanti: non deducibile' };
+    const dal = !ctx.prof && nat.tracI || nat.trac;
+    if (dal && m.data >= dal) {
+      if (m.metodo === 'Contanti') return { pct: 0, avviso: 'Pagato in contanti: non deducibile' + (nat.estero ? ' (all’estero invece sì: indica tu la percentuale)' : '') };
       if (!m.metodo) return { pct: 0, avviso: 'Indica come è stato pagato: serve un pagamento tracciabile' };
     }
     return { pct: percentuale(m.categoria, m.data.slice(0, 4), ctx) };
@@ -156,6 +163,6 @@ const Fisco = (() => {
     }
     return meglio && { k: meglio, perche: 'dalle parole nella fattura' };
   }
-  return { IVA, associazioni, dividi, codiceIVA, NATURE, PERSONALI, LIMITI, BENI, regola, percentuale, cercaVoci, deducibilita, tetto, riconosci };
+  return { tondo, IVA, associazioni, dividi, codiceIVA, NATURE, PERSONALI, LIMITI, BENI, regola, percentuale, cercaVoci, deducibilita, tetto, riconosci };
 })();
 if (typeof module !== 'undefined') module.exports = Fisco;

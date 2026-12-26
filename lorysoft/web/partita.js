@@ -40,7 +40,7 @@ const Partita = (() => {
   function ripartisci(costo, pesi) {
     const g = {}; for (const p of pesi) g[p.conto] = (g[p.conto] || 0) + p.peso;
     const v = Object.entries(g).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])), tot = C.somma(v, x => x[1]); if (!v.length) return [['p.sospesi', costo]];
-    const o = v.map(([k, n]) => [k, tot ? Math.round(costo * n / tot) : 0]); o[0][1] += costo - C.somma(o, x => x[1]); return o;
+    const o = v.map(([k, n]) => [k, tot ? C.tondo(costo * n / tot) : 0]); o[0][1] += costo - C.somma(o, x => x[1]); return o;
   }
   // d: { inizio, oggi, fatture, movimenti, sanitarie, cespiti, scritture, chiusure, acquisto(f), vendita(f), liquidazioni(anno) }
   // acquisto(f) -> { dovuto, ivaDebito, ivaCredito, pesi }; vendita(f) -> { dovuto, ivaDebito }
@@ -61,7 +61,7 @@ const Partita = (() => {
     for (const m of [...d.movimenti].sort((a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : a.id - b.id)) {
       const f = per.get(m.fattura_id), e = m.verso === 'entrata', s = e ? 1 : -1, denaro = liquidita(m.metodo), rif = { movimento: m.id };
       if (f) {
-        pagato[f.id] = (pagato[f.id] || 0) + m.importo; const fin = f.totale ? Math.round(f.ritenuta * pagato[f.id] / f.totale) : 0, rit = fin - (usata[f.id] || 0); usata[f.id] = fin;
+        pagato[f.id] = (pagato[f.id] || 0) + m.importo; const fin = f.totale ? C.tondo(f.ritenuta * pagato[f.id] / f.totale) : 0, rit = fin - (usata[f.id] || 0); usata[f.id] = fin;
         add(m.data, m.descrizione, e ? 'incasso' : 'pagamento', [[denaro, s * (m.importo - rit)], [e ? 'p.rit_subite' : 'p.erario_rit', s * rit], [e ? 'p.clienti' : 'p.fornitori', -s * m.importo]], rif); continue;
       }
       const netto = m.importo - m.iva, k = !e && m.categoria === 'personale' ? (!paghe ? 'personale' : m.conto || 'p.dipendenti') : m.conto || (e ? (m.categoria === d.personali ? 'p.sospesi' : /prestazion|vendit/i.test(m.categoria) ? 'r.ricavi' : 'r.altri') : contoDi(m.categoria));

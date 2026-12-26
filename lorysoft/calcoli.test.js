@@ -75,3 +75,11 @@ test('ricerca delle voci di costo', () => {
   const voci = Object.entries(F.NATURE).map(([k, n]) => [k, n.n]), c = q => F.cercaVoci(q, voci).map(x => x[0]);
   a.equal(c('trasporto')[0], 'trasporti'); a.equal(c('corr')[0], 'trasporti'); a.equal(c('PUBBLICITA')[0], 'pubblicita'); a.equal(c('guanti')[0], 'materiali'); a.equal(c('luce acqua').length, 2); a.equal(c('').length, voci.length); a.equal(c('zzz').length, 0); a.equal(c('(').length, voci.length);
 });
+
+test('norme verificate a dicembre 2026', () => {
+  const d = (categoria, data, metodo, x) => F.deducibilita({ categoria, data, metodo, deducibile: null }, x).pct;
+  a.deepEqual([d('rappresentanza', '2025-03-01', 'Contanti', prof), d('rappresentanza', '2025-03-01', 'Contanti', { prof: false }), d('rappresentanza', '2024-12-31', 'Contanti', { prof: false }), d('rappresentanza', '2025-06-18', 'Contanti', prof)], [100, 0, 100, 0]);
+  a.match(F.deducibilita({ categoria: 'vitto', data: '2026-01-01', metodo: 'Contanti', deducibile: null }, prof).avviso, /estero/);
+  for (const r of ['RF19', 'RF21']) a.equal(F.codiceIVA({ aliquota: 0, natura_iva: 'N2.2' }, r, 'altro', true), 'forfettario');
+  { const N = F.NATURE; N.prova50 = { n: 'x', p: 100, i: 100, iva: 50 }; a.equal(F.codiceIVA({ aliquota: 22, natura_iva: '' }, '', 'prova50', true), 'detr50'); delete N.prova50; }
+});

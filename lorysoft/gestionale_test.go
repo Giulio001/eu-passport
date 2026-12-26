@@ -367,6 +367,72 @@ func TestProtocolli(t *testing.T) {
 	// L'anno nuovo riparte da 1.
 	importa("2027-01-15", fatt("E", "2026-12-28"))
 	uguale("A=120x B=121 A=122 E=1")
+
+	// Numeri e date decisi a mano: tutto insieme oppure niente.
+	manda := func(manuale, numeri string) (int, string) {
+		c, b := p.json("POST", "/api/protocolli", `{"cliente_id":1,"verso":"ricevuta","anno":"2026","manuale":`+manuale+`,"numeri":[`+numeri+`]}`)
+		return c, string(b)
+	}
+	x := func(id, n int, data string) string {
+		return fmt.Sprintf(`{"id":%d,"protocollo":%d,"registrata":"%s"}`, id, n, data)
+	}
+	if c, b := manda("null", x(1, 5, "2026-03-31")+","+x(3, 4, "2026-04-02")); c != 200 {
+		t.Error(b)
+	}
+	uguale("B=5 A=120x A=4 E=1")
+	for corpo, atteso := range map[string]string{
+		x(1, 4, "2026-03-31"):                               "il protocollo 4 è usato da più fatture",
+		x(1, 9, "2026-03-31") + "," + x(3, 9, "2026-04-02"): "il protocollo 9 è usato da più fatture",
+		x(1, -1, "2026-03-31"):                              "maggiore di zero",
+		x(1, 9, "2027-01-01"):                               "deve essere del 2026",
+		x(1, 9, "2026-03-09"):                               "prima della data della fattura",
+		x(1, 9, "2026-02-31"):                               "deve essere del 2026",
+		x(4, 9, "2026-03-31"):                               "cambiata nel frattempo",
+		x(99, 9, "2026-03-31"):                              "cambiata nel frattempo",
+	} {
+		if c, b := manda("null", corpo); c != 400 || !strings.Contains(b, atteso) {
+			t.Errorf("%s: %d %s", corpo, c, b)
+		}
+	}
+	uguale("B=5 A=120x A=4 E=1")
+
+	// Numerazione manuale: le nuove restano senza numero, in qualunque ordine di data, anche dopo un riavvio.
+	if c, b := manda("true", ""); c != 200 {
+		t.Error(b)
+	}
+	importa("2026-04-01", fatt("F", "2026-03-20"))
+	uguale("B=5 A=120x F=<nil> A=4 E=1")
+	if err := a.protocolla(); err != nil {
+		t.Error(err)
+	}
+	uguale("B=5 A=120x F=<nil> A=4 E=1")
+	if _, b := p.json("GET", "/api/originali/1", ""); !bytes.Contains(b, []byte("senza-numero-5-")) || !bytes.Contains(b, []byte("/00005-")) {
+		t.Error("nomi dei file originali")
+	}
+	if c, b := manda("null", x(5, 6, "2026-05-20")); c != 200 {
+		t.Error(b)
+	}
+	uguale("B=5 A=120x A=4 F=6 E=1")
+	manda("null", x(5, 0, "2026-04-01"))
+	uguale("B=5 A=120x F=<nil> A=4 E=1")
+	// Tornando all'automatica riceve il numero dopo l'ultimo.
+	manda("false", "")
+	uguale("B=5 A=120x F=121 A=4 E=1")
+
+	// La scelta generale vale per chi non ne ha una propria.
+	p.ok("POST", "/api/impostazioni", `{"protocollo_manuale":"1"}`)
+	importa("2026-06-01", fatt("G", "2026-03-20"))
+	p.ok("DELETE", "/api/dati/fatture/6", "")
+	if _, err := a.db.Exec("DELETE FROM parametri"); err != nil {
+		t.Fatal(err)
+	}
+	importa("2026-06-01", fatt("H", "2026-03-20"))
+	uguale("B=5 A=120x F=121 A=4 H=<nil> E=1")
+	p.ok("POST", "/api/impostazioni", `{"protocollo_manuale":"0"}`)
+	uguale("B=5 A=120x F=121 A=4 H=122 E=1")
+	if c, _ := p.json("POST", "/api/impostazioni", `{"protocollo_manuale":"2"}`); c != 400 {
+		t.Error("scelta non valida accettata")
+	}
 }
 
 func TestAssociazioni(t *testing.T) {

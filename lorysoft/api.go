@@ -123,6 +123,7 @@ func (a *App) rotte() http.Handler {
 	m.HandleFunc("POST /api/foglio", func(w http.ResponseWriter, r *http.Request) { v, err := a.foglio(r); scrivi(w, v, err) })
 	m.HandleFunc("POST /api/scrittura", func(w http.ResponseWriter, r *http.Request) { v, err := a.scrittura(r); scrivi(w, v, err) })
 	m.HandleFunc("POST /api/chiusura", func(w http.ResponseWriter, r *http.Request) { scrivi(w, true, a.chiusura(r)) })
+	m.HandleFunc("POST /api/protocolli", func(w http.ResponseWriter, r *http.Request) { scrivi(w, true, a.assegnaProtocolli(r)) })
 	m.HandleFunc("POST /api/numerazione", func(w http.ResponseWriter, r *http.Request) { scrivi(w, true, a.numerazione(r)) })
 	m.HandleFunc("POST /api/esci", func(w http.ResponseWriter, r *http.Request) {
 		scrivi(w, true, nil)

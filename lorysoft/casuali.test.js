@@ -3,8 +3,8 @@ const { test } = require('node:test'), a = require('node:assert/strict'), fs = r
 const elem = () => new Proxy(function () {}, { get: (t, k) => k === Symbol.toPrimitive ? () => '' : k === 'open' ? false : elem(), set: () => true, apply: () => elem() });
 function programma() {
   const x = vm.createContext({ console, Intl, Date, Math, JSON, CSS: { escape: s => s }, document: { querySelector: elem, addEventListener() {}, createElement: elem, activeElement: null, body: elem() }, addEventListener() {}, setTimeout() {}, setInterval() {}, scrollTo() {}, performance, URL, Blob, FormData });
-  for (const f of ['base', 'fisco', 'calcoli', 'app', 'report', 'esporta', 'correggi', 'partita', 'doppia', 'banca', 'lavoro']) vm.runInContext(fs.readFileSync(`${__dirname}/web/${f}.js`, 'utf8'), x, { filename: f });
-  vm.runInContext(`globalThis.G = { P, F, C, giornaleDi, residuo, dovuto, calcolaLiquidazione, dividiPagamento, associate, conti, fogli, partiteDi: partite, schedaDi(c, k) { vista.pk = k; const h = conti.partite(c, '2025'); vista.pk = ''; return h; }, buchi, controlli, trova, async metti(d) { D = d; api = async () => d; await carica(); } }`, x); return x.G;
+  for (const f of ['base', 'fisco', 'calcoli', 'app', 'report', 'esporta', 'correggi', 'partita', 'doppia', 'banca', 'lavoro', 'aiuto', 'protocolli']) vm.runInContext(fs.readFileSync(`${__dirname}/web/${f}.js`, 'utf8'), x, { filename: f });
+  vm.runInContext(`globalThis.G = { P, F, C, giornaleDi, nuoviNumeri, esameNumeri, lipe, fogli, anticipabile, mese, residuo, dovuto, calcolaLiquidazione, dividiPagamento, associate, conti, partiteDi: partite, schedaDi(c, k) { vista.pk = k; const h = conti.partite(c, '2025'); vista.pk = ''; return h; }, buchi, controlli, trova, async metti(d) { D = d; api = async () => d; await carica(); } }`, x); return x.G;
 }
 
 // Generatore ripetibile: lo stesso seme dà sempre gli stessi dati.
@@ -48,6 +48,7 @@ test('regole contabili su 300 archivi casuali', async () => {
     a.equal(s['p.pazienti'] || 0, somma(d.sanitarie.filter(x => !x.incassata), x => x.esente + x.imponibile + x.iva + x.bollo), `${dove}: crediti pazienti`);
     if (c.periodo_iva && c.regime !== 'forfettario') { const z = G.P.saldi(g, '2025'); a.equal(z['p.iva_debito'] || 0, 0, `${dove}: IVA a debito dopo le liquidazioni`); a.equal(z['p.iva_credito'] || 0, 0, `${dove}: IVA a credito dopo le liquidazioni`); }
     G.controlli(c, '2025'); G.trova('y1');
+    if (c.periodo_iva && c.regime !== 'forfettario') for (const p of G.lipe(c, '2025')) { a.equal(p.VP4 - p.VP5, p.VP6d - p.VP6c, dove); a.equal(p.VP6d - p.VP6c - p.VP8 - p.VP9 + p.VP12 - p.VP13, p.VP14d - p.VP14c, `${dove}: LIPE`); }
     for (const y of ['2025', '2026']) for (const k of Object.keys(G.conti)) if (k !== 'pazienti' || c.dentista) { const h = G.conti[k](c, y); a.ok(!/NaN|undefined|\[object/.test(h), `${dove}: scheda ${k} ${y} ${(h.match(/.{60}(NaN|undefined|\[object).{40}/) || [''])[0]}`); }
   }
 });
@@ -66,4 +67,31 @@ test('nomi con virgolette e codice HTML non rompono le schermate', async () => {
   for (const t of ['clienti', 'fatture', 'righe', 'sanitarie', 'cespiti']) d[t].forEach(piena); d.movimenti = [{ id: 1, cliente_id: 1, fattura_id: null, data: '2025-03-01', verso: 'uscita', descrizione: cattivo, categoria: cattivo, metodo: cattivo, importo: 1000, iva: 0, conto: cattivo, deducibile: null }];
   await G.metti(d); const c = d.clienti[0], prova = (h, k) => { a.ok(!/<img/i.test(h), k); for (const t of h.match(/<[a-z][^<>]*>/gi) || []) a.ok(/^<[a-z][a-z0-9]*(\s+[a-z-]+(="[^"]*")?)*\s*\/?>$/i.test(t), `${k}: ${t}`); };
   for (const k of Object.keys(G.conti)) prova(G.conti[k](c, '2025'), k); const v = G.partiteDi(c); for (const x of v) prova(G.schedaDi(c, x.k), 'scheda');
+});
+test('IVA: detrazione anticipata, importi piccoli e limiti del forfettario', async () => {
+  const G = programma(), { d } = archivio(1, G), f = (id, data, registrata, iva) => ({ ...d.fatture[0], id, tipo: 'TD01', verso: 'ricevuta', numero: String(id), controparte: 'F', controparte_codice: '1', regime_fornitore: 'RF01', data, registrata, totale: iva * 5.5454, imponibile: iva * 4.5454, iva, ritenuta: 0, annullata: 0 }), fa = [f(1, '2026-01-20', '2026-02-10', 2200), f(2, '2026-01-20', '2026-02-16', 2200), f(3, '2025-12-20', '2026-01-10', 2200)];
+  Object.assign(d.clienti[0], { tipo: 'societa_capitali', regime: 'ordinaria', dentista: 0, periodo_iva: 'mensile' });
+  const em = { ...f(4, '2026-01-05', '2026-01-05', 9000), verso: 'emessa' };
+  Object.assign(d, { sanitarie: [], cespiti: [], movimenti: [], parametri: [], mappature: [], fatture: [...fa, em], aliquote: [...fa, em].map((x, i) => ({ id: i + 1, fattura_id: x.id, aliquota: 22, natura_iva: '', imponibile: x.imponibile, imposta: x.iva, esigibilita: '' })), righe: fa.map(x => ({ id: x.id, fattura_id: x.id, descrizione: 'x', chiave: 'x', importo: 10000, aliquota: 22, natura_iva: '', natura: 'pulizie', codice_iva: '' })) });
+  await G.metti(d); const c = d.clienti[0]; let L = G.calcolaLiquidazione(c, '2026'); a.deepEqual([L.v[0].credito, L.v[1].credito], [2200, 4400]); a.match(L.avvisi.join('\n'), /Detrazione anticipata[^]*scelta prudente/); a.match(L.avvisi.join('\n'), /gennaio: 68,00.€.*16 dicembre/i);
+  d.parametri = [{ cliente_id: 1, anno: '2026', chiave: 'iva_15', valore: '1' }]; await G.metti(d); L = G.calcolaLiquidazione(c, '2026'); a.deepEqual([L.v[0].credito, L.v[1].credito], [4400, 2200]);
+  for (const [x, y, si] of [['2026-01-20', '2026-02-10', false], ['2026-01-20', '2026-04-20', true], ['2026-03-30', '2026-05-15', true], ['2026-03-30', '2026-05-16', false], ['2026-08-01', '2026-11-15', true], ['2026-11-01', '2027-01-10', false], ['2026-01-20', '2026-07-01', false]]) a.equal(G.anticipabile({ periodo_iva: 'trimestrale' }, f(9, x, y, 1)), si, x + ' ' + y); a.equal(G.anticipabile({ periodo_iva: 'mensile' }, fa[2]), false);
+  c.regime = 'forfettario'; const inc = async n => { d.movimenti = [{ id: 1, cliente_id: 1, fattura_id: null, data: '2026-03-01', verso: 'entrata', descrizione: 'x', categoria: 'Vendite', metodo: 'Bonifico', importo: n, iva: 0, conto: '', deducibile: null }]; await G.metti(d); return G.controlli(c, '2026').map(x => x[0]).filter(x => /^Forf/.test(x)).join(); };
+  a.equal(await inc(5000000), ''); a.match(await inc(8000000), /vicini/); a.match(await inc(9000000), /anno dopo/); a.match(await inc(10000001), /cessa già/);
+  a.deepEqual([G.mese('2026-01-31', 1), G.mese('2026-01-31', 2), G.mese('2026-02-28', 1), G.mese('2026-01-15', 12), G.mese('2026-01-30', 1)], ['2026-02-28', '2026-03-31', '2026-03-31', '2027-01-15', '2026-02-28']);
+});
+test('una nota di credito annulla la fattura al centesimo', async () => {
+  const G = programma(), { d } = archivio(1, G); Object.assign(d.clienti[0], { tipo: 'societa_capitali', regime: 'ordinaria', dentista: 0, periodo_iva: 'mensile' });
+  for (const natura of ['auto', 'telefono', 'pulizie', 'vitto']) for (let n = 1; n < 400; n += 7) {
+    const iva = Math.round(n * .22), f = (id, tipo, s) => ({ ...d.fatture[0], id, tipo, verso: 'ricevuta', regime_fornitore: 'RF01', data: '2026-02-01', registrata: '2026-02-01', totale: s * (n + iva), imponibile: s * n, iva: s * iva, ritenuta: 0, annullata: 0 }), v = [f(1, 'TD01', 1), f(2, 'TD04', -1)];
+    Object.assign(d, { sanitarie: [], cespiti: [], movimenti: [], parametri: [], mappature: [], fatture: v, aliquote: v.map(x => ({ id: x.id, fattura_id: x.id, aliquota: 22, natura_iva: '', imponibile: x.imponibile, imposta: x.iva, esigibilita: '' })), righe: v.map(x => ({ id: x.id, fattura_id: x.id, descrizione: 'x', chiave: 'x', importo: x.imponibile, aliquota: 22, natura_iva: '', natura, codice_iva: '' })) });
+    await G.metti(d); a.equal(G.calcolaLiquidazione(d.clienti[0], '2026').v[1].credito + 0, 0, `${natura} ${n}`);
+  }
+});
+test('protocolli: scambio, inserimento e controllo', () => {
+  const G = programma(), s = v => v.map((p, i) => ({ id: i + 1, protocollo: p })), n = (v, id, p, come) => [...G.nuoviNumeri(s(v), id, p, come).values()];
+  a.deepEqual(n([1, 2, 3], 1, 3, 'scambia'), [3, 2, 1]); a.deepEqual(n([1, 2, 3, 4], 4, 2, 'sposta'), [1, 3, 4, 2]); a.deepEqual(n([1, 2, 3, 4], 1, 3, 'sposta'), [3, 1, 2, 4]);
+  a.deepEqual(n([1, 2, null], 3, 1, 'sposta'), [2, 3, 1]); a.deepEqual(n([1, 2, 5, null], 4, 2, 'sposta'), [1, 3, 5, 2]); a.deepEqual(n([1, null], 2, 1, 'scambia'), [0, 1]); a.deepEqual(n([1, 2], 1, 9, 'sposta'), [9, 2]); a.deepEqual(n([1, 2], 1, 0), [0, 2]);
+  const r = caso(7); for (let k = 0; k < 3000; k++) { const v = [1, 2, 3, 4, 5, 6, 7, 8].map(x => x * (1 + Math.floor(r() * 2))).filter((x, i, w) => w.indexOf(x) === i).map(x => r() < .2 ? null : x), id = 1 + Math.floor(r() * v.length), p = 1 + Math.floor(r() * 18), e = n(v, id, p, r() < .5 ? 'scambia' : 'sposta'), u = e.filter(Boolean); a.equal(e[id - 1], p); a.equal(new Set(u).size, u.length, JSON.stringify([v, id, p, e])); }
+  const e = G.esameNumeri([{ p: 1, r: '2026-01-02' }, { p: 2, r: '2026-01-01' }, { p: 2, r: '2026-01-03' }, { p: 5, r: '2026-01-04' }, { p: 0, r: '2026-01-04' }]); a.deepEqual([[...e.doppi], [...e.buchi], e.ordine, e.senza], [[2], [3, 4], 1, 1]);
 });
