@@ -6,7 +6,7 @@ test('importi e date come li scrivono le banche', () => {
 });
 test('trova le colonne anche con intestazioni e saldi', () => {
   const x = B.leggi([['Conto', 'IT00'], ['Data valuta', 'Data operazione', 'Causale', 'Descrizione', 'Dare', 'Avere'], ['01/01/2026', '02/01/2026', 'BON', 'A Rossi', '10,00', ''], ['03/01/2026', '03/01/2026', 'ACC', 'B', '', '20,00'], ['', '', '', 'Saldo finale', '', '30,00'], ['04/01/2026', '04/01/2026', 'X', 'Y', 'boh', '']]);
-  a.deepEqual(x, { righe: [{ data: '2026-01-02', descr: 'BON · A Rossi', importo: -1000 }, { data: '2026-01-03', descr: 'ACC · B', importo: 2000 }], scarti: [6] });
+  a.deepEqual(x, { righe: [{ data: '2026-01-02', descr: 'BON · A Rossi', importo: -1000 }, { data: '2026-01-03', descr: 'ACC · B', importo: 2000 }], scarti: [6], senzaSegno: false });
   a.throws(() => B.leggi([['a', 'b']]), /colonne/);
 });
 const f = (id, nome, netto, x = {}) => ({ id, nome, numero: String(id) + '/A', data: '2026-01-01', netto, entrata: false, ...x }), c = x => ({ fatture: [], pazienti: [], registrati: [], passati: [], dentista: false, natura: () => '', ...x }), r = (descr, importo, data = '2026-01-20') => ({ descr, importo, data });
@@ -25,4 +25,11 @@ test('regole, memoria, incassi POS, fatture future', () => {
 test('riconosce un addebito unico registrato in più parti, senza usarlo due volte', () => {
   const reg = [{ data: '2026-01-20', importo: -100, gruppo: 'F24' }, { data: '2026-01-20', importo: -50, gruppo: 'F24' }], v = (...n) => B.abbina(n.map(x => r('ADDEBITO', x)), c({ registrati: reg })).map(x => x.scelta);
   a.deepEqual(v(-150, -100), ['no', '']); a.deepEqual(v(-100, -50, -150), ['no', 'no', '']);
+});
+test('formati con segno a parte, titoli in inglese, valute, mese in lettere', () => {
+  const l = (...r) => B.leggi(r), i = x => x.righe.map(r => [r.data, r.importo]);
+  a.deepEqual(i(l(['Data', 'Descrizione', 'Importo', 'Segno'], ['05/03/2026', 'x', '12,50', 'D'], ['05/03/2026', 'y', '1,00', 'A'])), [['2026-03-05', -1250], ['2026-03-05', 100]]);
+  const rev = l(['Started Date', 'Completed Date', 'Description', 'Amount', 'Currency'], ['2026-03-04', '2026-03-05', 'x', '-1.00', 'EUR'], ['2026-03-04', '2026-03-05', 'x', '-1.00', 'USD']); a.deepEqual(i(rev), [['2026-03-05', -100]]); a.deepEqual(rev.scarti, [3]);
+  a.equal(B.data('5 mar 2026'), '2026-03-05'); a.equal(B.data('05-DIC-26'), '2026-12-05'); a.equal(B.data('5 xyz 2026'), null);
+  a.equal(l(['Data', 'Importo'], ...Array(6).fill(['05/03/2026', '1,00'])).senzaSegno, true);
 });

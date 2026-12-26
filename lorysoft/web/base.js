@@ -18,9 +18,11 @@ async function api(metodo, url, corpo) {
   if (!r.ok) throw Error(v.errore);
   return v;
 }
-function messaggio(t, ko) {
+// annulla: funzione che ripristina quanto appena eliminato.
+function messaggio(t, ko, annulla) {
   const d = document.createElement('div'); d.textContent = t; if (ko) d.className = 'ko';
-  $('#messaggi').replaceChildren(d); setTimeout(() => d.remove(), ko ? 9000 : 4000);
+  if (annulla) { const b = document.createElement('button'); b.type = 'button'; b.className = 'annulla'; b.textContent = 'Annulla'; b.onclick = async () => { d.remove(); try { await annulla(); } catch (x) { messaggio(x.message, 1); } }; d.append(b); }
+  $('#messaggi').replaceChildren(d); setTimeout(() => d.remove(), annulla ? 12000 : ko ? 9000 : 4000);
 }
 const finestra = () => $('#finestra');
 // Se in una finestra è stato scritto qualcosa, prima di chiuderla si chiede conferma.

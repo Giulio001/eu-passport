@@ -85,6 +85,7 @@ const Fisco = (() => {
   const PERSONALI = 'Versamenti personali e finanziamenti ricevuti';
   // Limiti in percentuale o in euro, modificabili per anno come le percentuali.
   const LIMITI = {
+    contanti_limite: { n: 'Contanti: importo da cui sono vietati, in euro', v: 5000 },
     vitto_limite: { n: 'Ristoranti e alberghi, professionisti: % dei compensi', v: 2 },
     rappresentanza_limite: { n: 'Rappresentanza, professionisti: % dei compensi', v: 1 },
     formazione_limite: { n: 'Formazione, professionisti: euro all’anno', v: 10000 },

@@ -62,7 +62,7 @@ function disegna() {
   // Il ridisegno sostituisce i pulsanti: il fuoco torna su quello usato, così si continua da tastiera.
   const q = document.activeElement?.closest?.('#pagina [data-az], #menu [data-az]')?.dataset, sel = q && `[data-az="${CSS.escape(q.az)}"][data-id="${CSS.escape(q.id || '')}"]`;
   const m = $('#menu'); m.hidden = false;
-  m.innerHTML = `<strong>${esc(D.impostazioni.studio_nome || 'LorySoft')}</strong>` + voci.map(([k, t, n]) => `<a href="#" data-az="vai" data-id="${k}" ${vista.p === k || (vista.p === 'cliente' && k === 'clienti') ? 'aria-current="page"' : ''}>${t}${n ? `<b aria-label="${n} in ritardo">${n}</b>` : ''}</a>`).join('')
+  m.innerHTML = `<strong>${esc(D.impostazioni.studio_nome || 'LorySoft')}</strong><button data-az="cerca" title="Ctrl+K">Cerca</button>` + voci.map(([k, t, n]) => `<a href="#" data-az="vai" data-id="${k}" ${vista.p === k || (vista.p === 'cliente' && k === 'clienti') ? 'aria-current="page"' : ''}>${t}${n ? `<b aria-label="${n} in ritardo">${n}</b>` : ''}</a>`).join('')
     + `<button class="fondo" data-az="blocca">Blocca</button><button data-az="esci">Chiudi programma</button>`;
   $('#pagina').innerHTML = pagine[vista.p]();
   if (sel) ($(sel) || $('#pagina')).focus({ preventScroll: true });
@@ -169,7 +169,7 @@ const NONESCLUSA = 'Contributi del titolare, imposte, prelievi e acquisti da amm
 const conti = {
   riepilogo(c, a) {
     const r = C.riepilogo(a, di('sanitarie', c.id), di('movimenti', c.id), di('cespiti', c.id), ctx(c)), riga = (t, n, cls = '') => `<tr class="${cls}"><td>${esc(t)}</td><td class="num">${euro(n)}</td></tr>`;
-    let h = daFare(c, a);
+    let h = daFare(c, a) + bloccoControlli(c, a);
     if (c.regime === 'forfettario') h += `<p class="avviso">Questo cliente è in regime forfettario: il reddito si calcola con il coefficiente di redditività sugli incassi. Le spese qui sotto servono solo per controllo.</p>`;
     h += blocco(`Entrate e uscite ${a} (per data di pagamento)`, `<div class="tab"><table><tbody>${c.dentista ? riga('Incassi dai pazienti', r.pazienti) : ''}${riga(c.dentista ? 'Altre entrate' : 'Entrate', r.altre)}${riga('Totale entrate', r.pazienti + r.altre, 'tot')}${Object.entries(r.voci).sort((x, y) => y[1].deducibile - x[1].deducibile).map(([k, v]) => `<tr><td>${esc(nomeVoce(k))}${v.speso !== v.deducibile ? `<br><small>Spesi ${euro(v.speso)}, deducibili ${euro(v.deducibile)}</small>` : ''}${[...v.avvisi].map(x => `<br><span class="tag a">${esc(x)}</span>`).join('')}</td><td class="num">${euro(-v.deducibile || 0)}</td></tr>`).join('')}${riga('Ammortamento deducibile dei beni strumentali', -r.ammortamenti || 0)}${riga('Risultato stimato', r.risultato, 'tot')}</tbody></table></div>
       <p class="tenue">Prospetto di lavoro da verificare prima della dichiarazione. ${c.tipo === 'societa_capitali' || c.regime === 'ordinaria' ? '<b>In contabilità ordinaria conta la competenza: usa la scheda Bilancio.</b> ' : ''}${NONESCLUSA}${r.bolli ? ` Bolli addebitati ai pazienti: ${euro(r.bolli)}, non inclusi.` : ''}</p>${Object.keys(r.escluse).length ? '<h3>Movimenti esclusi dal risultato</h3>' + tabella(['Voce', '>Entrate', '>Uscite'], Object.entries(r.escluse).map(([k, v]) => `<tr><td>${esc(nomeVoce(k))}</td><td class="num">${euro(v.entrate)}</td><td class="num">${euro(v.uscite)}</td></tr>`)) : ''}`, '<button data-az="stampa">Stampa</button>');
@@ -270,7 +270,12 @@ function passi(c, a) {
 const daFare = (c, a) => { const p = passi(c, a); return p.length ? blocco('Da fare', `<ul class="lista">${p.map(([t, b]) => `<li><span>${esc(t)}</span>${b}</li>`).join('')}</ul>`) : ''; };
 
 // ---------- Moduli ----------
-const elimina = (tab, id, cosa, dopo) => conferma('Eliminare?', `${cosa} sarà eliminato e non si potrà recuperare.`, 'Elimina', async () => { await api('DELETE', `dati/${tab}/${id}`); dopo?.(); await ricarica('Eliminato'); });
+// Gli elementi senza file né parti collegate si possono recuperare subito dopo l'eliminazione.
+const RECUPERA = ['movimenti', 'scadenze', 'sanitarie', 'cespiti'];
+const elimina = (tab, id, cosa, dopo) => conferma('Eliminare?', RECUPERA.includes(tab) ? `${cosa} sarà eliminato. Subito dopo potrai annullare.` : `${cosa} sarà eliminato e non si potrà recuperare.`, 'Elimina', async () => {
+  const x = RECUPERA.includes(tab) && D[tab].find(y => y.id === +id); await api('DELETE', `dati/${tab}/${id}`); dopo?.(); await ricarica();
+  messaggio('Eliminato', 0, x && (async () => { const { id: _, ...v } = x; await api('POST', 'dati/' + tab, v); await ricarica('Ripristinato'); }));
+});
 function moduloDati(tab, x, titolo, campi, extra = {}) {
   modulo({ titolo, campi, valori: x || extra.valori, cambia: extra.cambia, intro: extra.intro, elimina: x && (() => elimina(tab, x.id, titolo.replace(/^Modifica /, 'Questo elemento: '))),
     salva: async v => { Object.assign(v, extra.fissi); if ('cliente_id' in v) v.cliente_id = +v.cliente_id; extra.prepara?.(v); await api(x ? 'PUT' : 'POST', `dati/${tab}` + (x ? '/' + x.id : ''), v); await ricarica('Salvato'); } });

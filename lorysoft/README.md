@@ -10,6 +10,8 @@ Gestionale per un commercialista che lavora da solo: clienti, scadenze, pratiche
 4. Aggiungi il cliente e premi **Crea le scadenze dell'anno**.
 5. In **Contabilità** importa le fatture: `.xml`, `.xml.p7m` o uno `.zip`. Prima della conferma vedi quali sono nuove e quali già presenti.
 
+Con **Cerca** (o Ctrl+K) trovi clienti, fornitori, fatture e importi.
+
 Per chiudere usa **Chiudi programma**: chiudere la scheda del browser non basta.
 
 ## Che cosa calcola
@@ -17,7 +19,8 @@ Per chiudere usa **Chiudi programma**: chiudere la scheda del browser non basta.
 - **Righe delle fatture**: ogni riga ha una natura del costo e un codice IVA. La prima volta il programma li propone e tu confermi; poi li ricorda per il fornitore. Il pagamento si divide da solo tra le nature.
 - **Protocolli**: progressivi per cliente, anno di registrazione e registro (acquisti o vendite), in ordine di data. In **Contabilità → Fatture → Numerazione protocolli** indichi il numero di partenza. Eliminando una fattura che non è l'ultima, il suo numero resta come annullato.
 - **Correzioni a mano**: apri una fattura dal suo numero e premi **Correggi**. Il file importato resta conservato: **Torna all'originale** annulla le correzioni. Con **Aggiungi a mano** registri fatture di carta o estere.
-- **Estratto conto**: in **Prima nota → Importa estratto conto** leggi il file `.csv` o `.xlsx` della banca. Il programma abbina i movimenti alle fatture per importo, nome e numero, riconosce quelli già registrati e ricorda le tue scelte. Niente viene salvato prima della conferma.
+- **Estratto conto**: in **Prima nota → Importa estratto conto** leggi il file `.csv` o `.xlsx` della banca. Il programma abbina i movimenti alle fatture per importo, nome e numero, riconosce quelli già registrati e ricorda le tue scelte. Se non riconosce il formato, ti chiede quali sono le colonne. Niente viene salvato prima della conferma.
+- **Controlli automatici**: nel Riepilogo trovi numeri di fattura mancanti, contanti oltre il limite, possibili doppioni e pagamenti superiori al dovuto. Il limite dei contanti si aggiorna in Impostazioni.
 - **F24**: **Prima nota → Registra F24** divide il pagamento tra i tributi e propone ritenute e IVA in scadenza.
 - **Saldi**: quanto resta da pagare a ogni fornitore e da incassare da ogni cliente, con la scheda dei movimenti.
 - **Registri e liquidazione IVA**: per data di registrazione, con incassi senza fattura, acconto di dicembre e credito dell'anno prima. Da verificare prima dell'F24: non considera pro-rata e IVA per cassa.

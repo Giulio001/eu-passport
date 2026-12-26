@@ -264,7 +264,10 @@ func valori(tab string, in map[string]any, nuovo bool) (nomi []string, vals []an
 			}
 			v = s
 		case 'b':
-			_, ok = v.(bool)
+			// L'archivio restituisce 0 e 1: devono poter essere salvati di nuovo.
+			if _, ok = v.(bool); !ok {
+				ok = v == float64(0) || v == float64(1)
+			}
 		default:
 			var n float64
 			if v == nil {

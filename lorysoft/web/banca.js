@@ -13,17 +13,18 @@ const Banca = (() => {
     let g, m, a; const s = String(v ?? '').trim();
     // Excel conserva le date come giorni trascorsi dal 30/12/1899.
     if (typeof v === 'number') { if (v < 20000 || v > 80000) return null; return new Date(Date.UTC(1899, 11, 30) + Math.floor(v) * 864e5).toISOString().slice(0, 10); }
-    let x = s.match(/^(\d{4})-(\d\d)-(\d\d)/); if (x) [, a, m, g] = x; else { x = s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4}|\d\d)(?!\d)/); if (!x) return null; [, g, m, a] = x; if (a.length === 2) a = '20' + a; }
+    let x = s.match(/^(\d{4})-(\d\d)-(\d\d)/); if (x) [, a, m, g] = x; else { x = s.match(/^(\d{1,2})[\/. -]+(\d{1,2}|[a-z]{3,9}\.?)[\/. -]+(\d{4}|\d\d)(?!\d)/i); if (!x) return null; [, g, m, a] = x; const nome = 'GEN FEB MAR APR MAG GIU LUG AGO SET OTT NOV DIC'.split(' ').indexOf(pulito(m).slice(0, 3)); if (nome >= 0) m = String(nome + 1); if (a.length === 2) a = '20' + a; }
+    if (/^\d$/.test(m)) m = '0' + m;
     const iso = `${a}-${m.padStart(2, '0')}-${g.padStart(2, '0')}`, d = new Date(iso + 'T00:00:00Z'); return !isNaN(d) && d.toISOString().slice(0, 10) === iso ? iso : null;
   }
   // Trova la riga dei titoli: prima ci possono essere intestatario, IBAN e saldi.
   function colonne(righe) {
     for (let i = 0; i < Math.min(righe.length, 40); i++) {
-      const t = righe[i].map(x => typeof x === 'string' ? pulito(x) : ''), trova = r => t.findIndex(x => r.test(x)), date = t.map((x, k) => /^DATA/.test(x) ? k : -1).filter(k => k >= 0);
-      const imp = trova(/^(IMPORTO|AMOUNT|IMPORTI)/), dare = trova(/^(DARE|USCIT|ADDEBIT|IMPORTO DARE|IMPORTO ADDEB)/), avere = trova(/^(AVERE|ENTRAT|ACCREDIT|IMPORTO AVERE|IMPORTO ACCRED)/);
+      const t = righe[i].map(x => typeof x === 'string' ? pulito(x) : ''), trova = r => t.findIndex(x => r.test(x)), date = t.map((x, k) => /^DATA\b|\bDATE$/.test(x) ? k : -1).filter(k => k >= 0);
+      const imp = trova(/^(IMPORTO|AMOUNT|IMPORTI)/), segno = trova(/^(SEGNO|D A|DARE AVERE|D C)$/), divisa = trova(/^(DIVISA|VALUTA|CURRENCY)$/), dare = trova(/^(DARE$|DARE EUR|USCIT|ADDEBIT|IMPORTO DARE|IMPORTO ADDEB)/), avere = trova(/^(AVERE|ENTRAT|ACCREDIT|IMPORTO AVERE|IMPORTO ACCRED)/);
       if (!date.length || (imp < 0 && (dare < 0 || avere < 0))) continue;
-      const dt = date.find(k => !/VALUTA/.test(t[k])) ?? date[0], descr = t.map((x, k) => /DESCRI|CAUSALE|DETTAGL|BENEFIC|CONTROPARTE|ORDINANTE|OPERAZIONE$|NOTE/.test(x) && !date.includes(k) ? k : -1).filter(k => k >= 0);
-      return { riga: i, data: dt, descr, importo: dare >= 0 && avere >= 0 ? -1 : imp, dare, avere };
+      const dt = date.find(k => !/VALUTA|VALUE|STARTED/.test(t[k])) ?? date[0], descr = t.map((x, k) => /DESCRI|CAUSALE|REFERENCE|PARTNER NAME|DETTAGL|BENEFIC|CONTROPARTE|ORDINANTE|OPERAZIONE$|NOTE/.test(x) && !date.includes(k) ? k : -1).filter(k => k >= 0);
+      return { riga: i, data: dt, descr, importo: dare >= 0 && avere >= 0 ? -1 : imp, dare, avere, segno, divisa };
     }
     return null;
   }
@@ -32,14 +33,16 @@ const Banca = (() => {
     const out = [], scarti = [];
     righe.slice(col.riga + 1).forEach((r, i) => {
       const d = data(r[col.data]), de = col.descr.map(k => String(r[k] ?? '').replace(/\s+/g, ' ').trim()).filter((x, k, v) => x && v.indexOf(x) === k).join(' · ');
-      let n; if (col.importo >= 0) n = importo(r[col.importo]); else { const x = importo(r[col.dare]), y = importo(r[col.avere]); n = Number.isNaN(x) || Number.isNaN(y) ? NaN : x == null && y == null ? null : Math.abs(y || 0) - Math.abs(x || 0); }
+      let n; if (col.importo >= 0) { n = importo(r[col.importo]); const s = col.segno >= 0 ? pulito(r[col.segno]) : ''; if (n && s) n = /^(D|DARE|ADDEBITO|USCITA)$/.test(s) ? -Math.abs(n) : /^(A|C|AVERE|ACCREDITO|ENTRATA)$/.test(s) ? Math.abs(n) : NaN; } else { const x = importo(r[col.dare]), y = importo(r[col.avere]); n = Number.isNaN(x) || Number.isNaN(y) ? NaN : x == null && y == null ? null : Math.abs(y || 0) - Math.abs(x || 0); }
       if (!d && n == null) return; // righe vuote, saldi e note in fondo
       if (!d) { if (!/SALDO|TOTAL/.test(pulito(r.join(' '))) && String(r[col.data] ?? '').trim()) scarti.push(col.riga + i + 2); return; }
+      const div = col.divisa >= 0 ? pulito(r[col.divisa]) : ''; if (/^[A-Z]{3}$/.test(div) && div !== 'EUR') { scarti.push(col.riga + i + 2); return; }
       if (Number.isNaN(n)) { scarti.push(col.riga + i + 2); return; }
       if (!n || /^SALDO /.test(pulito(de))) return;
       out.push({ data: d, descr: de || 'Movimento bancario', importo: n });
     });
-    return { righe: out, scarti };
+    // Senza segni né colonne separate le uscite sembrerebbero entrate.
+    return { righe: out, scarti, senzaSegno: col.importo >= 0 && !(col.segno >= 0) && out.length > 4 && out.every(r => r.importo > 0) };
   }
   const VUOTE = new Set('SRL SPA SNC SAS SRLS SCARL STP DITTA STUDIO DOTT DOTTOR DOTTSSA ASSOCIATO ASSOCIATI SOCIETA ITALIA ITALIANA GROUP GRUPPO DELLA DELLE DEGLI SERVIZI SERVICE UNIPERSONALE'.split(' '));
   function haNome(nome, descr) { const t = pulito(nome).split(' ').filter(x => x.length > 2 && !VUOTE.has(x)), d = new Set(descr.split(' ')); if (!t.length) return false; const n = t.filter(x => d.has(x)).length; return n >= Math.max(1, Math.ceil(t.length / 2)) && t.some(x => x.length > 3 && d.has(x)); }
