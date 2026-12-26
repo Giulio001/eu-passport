@@ -187,6 +187,25 @@ func (a *App) rotteStudio(m *http.ServeMux) {
 		}
 		scrivi(w, true, err)
 	})
+	// Il reset chiede di nuovo la password, anche se il programma è già aperto.
+	m.HandleFunc("POST /api/azzera", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ Password string }
+		err := leggi(r, &in)
+		var e *esitoAzzera
+		if err == nil {
+			tentativi.Lock()
+			defer tentativi.Unlock()
+			var h string
+			if h, err = a.password(); err == nil && !corrisponde(in.Password, h) {
+				time.Sleep(time.Second)
+				err = errUtente{errors.New("password non corretta: non ho cancellato niente")}
+			}
+		}
+		if err == nil {
+			e, err = a.azzera()
+		}
+		scrivi(w, e, err)
+	})
 	m.HandleFunc("POST /api/impostazioni", func(w http.ResponseWriter, r *http.Request) {
 		var in map[string]string
 		err := leggi(r, &in)

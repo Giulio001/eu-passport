@@ -162,3 +162,57 @@ func TestCartelle(t *testing.T) {
 	}
 	p.ok("GET", "/api/cartelle", "")
 }
+
+func TestAzzera(t *testing.T) {
+	dir, fuori := t.TempDir(), t.TempDir()
+	p, a := nuova(t, dir)
+	p.ok("POST", "/api/accesso", `{"password":"una frase lunga"}`)
+	if s, _ := p.json("POST", "/api/azzera", `{"password":"una frase lunga"}`); s == 200 {
+		t.Error("archivio già vuoto: deve dirlo")
+	}
+	p.ok("POST", "/api/dati/clienti", `{"tipo":"ditta","nome":"Prima"}`)
+	p.ok("POST", "/api/dati/movimenti", `{"cliente_id":1,"data":"2026-01-02","verso":"uscita","descrizione":"x","categoria":"affitto","importo":100}`)
+	p.ok("POST", "/api/dati/scadenze", `{"cliente_id":1,"titolo":"x","data":"2026-01-02"}`)
+	p.ok("POST", "/api/parametro", `{"cliente_id":1,"anno":"2026","chiave":"credito","valore":"5"}`)
+	p.ok("POST", "/api/impostazioni", `{"studio_nome":"Studio X"}`)
+	p.ok("POST", "/api/proroga", `{"chiave":"c-1","titolo":"P","data":"2026-08-20"}`)
+	if err := os.WriteFile(filepath.Join(dir, "documenti", "doc-1.pdf"), []byte("ciao"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p.ok("POST", "/api/copia", fmt.Sprintf(`{"dir":%q}`, fuori))
+	conta := func(tab string) (n int) {
+		if err := a.db.QueryRow("SELECT count(*) FROM " + tab).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	for _, pw := range []string{`{"password":"sbagliata1"}`, `{}`} {
+		if s, _ := p.json("POST", "/api/azzera", pw); s == 200 || conta("clienti") != 1 || conta("movimenti") != 1 {
+			t.Fatal("senza password giusta non si cancella niente")
+		}
+	}
+	p.ok("POST", "/api/azzera", `{"password":"una frase lunga"}`)
+	for _, tab := range []string{"clienti", "movimenti", "scadenze", "parametri", "fatture", "righe"} {
+		if conta(tab) != 0 {
+			t.Error("resta qualcosa in", tab)
+		}
+	}
+	if f, _ := os.ReadDir(filepath.Join(dir, "documenti")); len(f) != 0 {
+		t.Error("documenti rimasti")
+	}
+	if i, err := a.impostazioni(); err != nil || i["studio_nome"] != "Studio X" || conta("proroghe") != 1 {
+		t.Error("le impostazioni devono restare", i, err)
+	}
+	z, _ := filepath.Glob(filepath.Join(dir, "LorySoft * prima del reset.zip"))
+	if len(z) != 1 || controllaZip(z[0], 1) != nil {
+		t.Fatal("manca la copia di prima", z)
+	}
+	// La copia automatica di oggi, con i dati di prima, resta accanto a quella nuova.
+	p.ok("POST", "/api/copia/ora", "")
+	p.ok("POST", "/api/copia/ora", "")
+	v, _ := os.ReadDir(filepath.Join(fuori, cartellaCopie))
+	if len(v) != 2 || !strings.HasSuffix(v[0].Name(), "prima del reset.zip") {
+		t.Error("copie automatiche", v)
+	}
+	p.ok("POST", "/api/dati/clienti", `{"tipo":"ditta","nome":"Dopo"}`)
+}

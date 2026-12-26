@@ -56,6 +56,8 @@ Non invia dichiarazioni, F24, fatture o dati alla Tessera Sanitaria. Non sostitu
 
 **Copia automatica**: in **Impostazioni → Copia automatica → Attiva** scegli una chiavetta, un disco esterno o una cartella di rete. Il programma fa una copia completa al giorno, la aggiorna mentre lavori e quando premi “Chiudi programma”. Tiene le ultime 14 copie e una per ogni mese dell'ultimo anno. Se la cartella non si trova lo segnala in Oggi. Le copie non sono cifrate: conserva la chiavetta in un posto sicuro. Per tornare a una copia usa **Ripristina una copia**.
 
+**Reset**: **Impostazioni → Reset dell'archivio → Azzera archivio** cancella clienti, contabilità, scadenze, pratiche, compensi e documenti. Chiede la password. Password, impostazioni, regole, proroghe e nomi dei conti restano. Prima viene salvata una copia completa nella cartella dei dati, da usare con **Ripristina una copia** per tornare indietro.
+
 I dati sono in `%LOCALAPPDATA%\LorySoft`. La password blocca l'accesso al programma ma **non cifra i file**: attiva BitLocker o la crittografia del dispositivo. Ogni giorno viene salvata una copia del solo database, per 14 giorni di utilizzo; la copia completa, documenti inclusi, si scarica da **Impostazioni → Copia di sicurezza** e va tenuta su un altro supporto.
 
 ## Sviluppo

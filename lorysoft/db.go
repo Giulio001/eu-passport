@@ -164,8 +164,7 @@ func apri(dir string) (*App, error) {
 		db.Close()
 		return nil, err
 	}
-	a.ripristinato = ripristino
-	a.iniziaCopie(scritto)
+	a.iniziaCopie(scritto, ripristino)
 	return a, nil
 }
 

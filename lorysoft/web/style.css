@@ -14,6 +14,7 @@ h1{font-size:28px;line-height:1.25;margin:0;overflow-wrap:anywhere}h2{font-size:
 .blocco>.testa{margin-bottom:12px}.tenue{color:var(--tenue)}small{font-size:14px;color:var(--tenue)}
 button,.bottone{font:inherit;font-weight:600;min-height:42px;padding:8px 16px;border-radius:7px;border:1px solid #9fb0ac;background:#fff;color:var(--verde);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
 button:hover,.bottone:hover{background:var(--verde2)}.primo{background:var(--verde);border-color:var(--verde);color:#fff}.primo:hover{background:#083f3c}
+.primo.rosso{background:var(--rosso);border-color:var(--rosso);color:#fff}.primo.rosso:hover{filter:brightness(.88)}
 .pericolo{color:var(--rosso);border-color:#d6a49e}.pericolo:hover{background:var(--rosso2)}.piccolo{min-height:36px;padding:4px 11px;font-size:15px}
 button:disabled{opacity:.55;cursor:wait}
 :focus-visible{outline:3px solid #e0922f!important;outline-offset:2px}

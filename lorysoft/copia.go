@@ -27,6 +27,7 @@ const (
 
 type statoCopia struct {
 	Dir     string    `json:"dir"`
+	Prima   string    `json:"prima,omitempty"` // "ripristino" o "reset": la copia di oggi va tenuta da parte
 	Ultima  time.Time `json:"ultima"`
 	Dim     int64     `json:"dim"`
 	Errore  string    `json:"errore"`
@@ -35,13 +36,12 @@ type statoCopia struct {
 }
 
 type copie struct {
-	lavoro       sync.Mutex // una copia alla volta
-	statoMu      sync.Mutex
-	stato        statoCopia
-	modifiche    atomic.Int64 // richieste che hanno cambiato i dati
-	copiate      atomic.Int64
-	ripristinato bool
-	subito       bool // dopo un ripristino la prima copia non aspetta
+	lavoro    sync.Mutex // una copia alla volta
+	statoMu   sync.Mutex
+	stato     statoCopia
+	modifiche atomic.Int64 // richieste che hanno cambiato i dati
+	copiate   atomic.Int64
+	subito    bool // dopo un ripristino o un reset la prima copia non aspetta
 }
 
 func (a *App) fileCopia() string { return filepath.Join(a.dir, "copia.json") }
@@ -68,15 +68,21 @@ func (a *App) scriviCopia(s statoCopia) error {
 }
 
 // iniziaCopie rilegge la scelta. scritto è l'ultima modifica dell'archivio prima di questo avvio.
-func (a *App) iniziaCopie(scritto time.Time) {
+func (a *App) iniziaCopie(scritto time.Time, ripristino bool) {
 	if b, err := os.ReadFile(a.fileCopia()); err == nil {
 		if err := json.Unmarshal(b, &a.stato); err != nil {
 			log.Print("copia.json: ", err)
 			a.stato = statoCopia{}
 		}
 	}
-	a.subito = a.ripristinato
-	if s := a.stato; s.Dir != "" && (a.ripristinato || scritto.After(s.Ultima) || s.Ultima.Format("2006-01-02") != time.Now().Format("2006-01-02")) {
+	if ripristino {
+		a.stato.Prima = "ripristino"
+		if err := a.scriviCopia(a.stato); err != nil {
+			log.Print("copia.json: ", err)
+		}
+	}
+	a.subito = a.stato.Prima != ""
+	if s := a.stato; s.Dir != "" && (a.subito || scritto.After(s.Ultima) || s.Ultima.Format("2006-01-02") != time.Now().Format("2006-01-02")) {
 		a.modifiche.Add(1)
 	}
 }
@@ -159,13 +165,13 @@ func (a *App) eseguiCopia() error {
 		return errUtente{errors.New("scegli prima la cartella delle copie")}
 	}
 	inizio, fino := time.Now(), a.modifiche.Load()
-	dim, err := a.scriviZip(s.Dir, inizio)
+	dim, err := a.scriviZip(s.Dir, inizio, s.Prima)
 	s.Provata = time.Now()
 	if err != nil {
 		err = spiegaDisco(err)
 		s.Errore = err.Error()
 	} else {
-		s.Errore, s.Ultima, s.Dim, s.Durata = "", inizio, dim, time.Since(inizio).Seconds()
+		s.Prima, s.Errore, s.Ultima, s.Dim, s.Durata = "", "", inizio, dim, time.Since(inizio).Seconds()
 		a.copiate.Store(fino)
 	}
 	if e := a.scriviCopia(s); e != nil {
@@ -174,40 +180,44 @@ func (a *App) eseguiCopia() error {
 	return err
 }
 
-func (a *App) scriviZip(dir string, ora time.Time) (int64, error) {
-	if err := cartellaPronta(dir); err != nil {
-		return 0, err
-	}
+// preparaZip scrive in dest una copia completa di dati e documenti, poi la rilegge.
+func (a *App) preparaZip(dest string) error {
 	tmp, err := os.MkdirTemp(a.dir, "copia-")
 	if err != nil {
-		return 0, err
+		return err
 	}
 	defer os.RemoveAll(tmp)
 	db, doc := filepath.Join(tmp, "gestionale.db"), filepath.Join(a.dir, "documenti")
 	if _, err := a.db.Exec("VACUUM INTO ?", db); err != nil {
-		return 0, err
+		return err
 	}
 	voci, err := os.ReadDir(doc)
 	if err != nil {
+		return err
+	}
+	if err := creaZip(dest, db, doc); err != nil {
+		return err
+	}
+	return controllaZip(dest, len(voci))
+}
+
+func (a *App) scriviZip(dir string, ora time.Time, prima string) (int64, error) {
+	if err := cartellaPronta(dir); err != nil {
 		return 0, err
 	}
 	nome := "LorySoft " + ora.Format("2006-01-02") + ".zip"
 	dest, prova := filepath.Join(dir, nome), filepath.Join(dir, "LorySoft in corso.tmp")
 	defer os.Remove(prova)
-	if err := creaZip(prova, db, doc); err != nil {
+	if err := a.preparaZip(prova); err != nil {
 		return 0, err
 	}
-	if err := controllaZip(prova, len(voci)); err != nil {
-		return 0, err
-	}
-	// Dopo un ripristino la copia fatta oggi contiene i dati di prima: si conserva a parte.
-	if a.ripristinato {
+	// Dopo un ripristino o un reset la copia fatta oggi contiene i dati di prima: si conserva a parte.
+	if prima != "" {
 		if _, err := os.Stat(dest); err == nil {
-			if err := os.Rename(dest, filepath.Join(dir, "LorySoft "+ora.Format("2006-01-02 150405")+" prima del ripristino.zip")); err != nil {
+			if err := os.Rename(dest, filepath.Join(dir, "LorySoft "+ora.Format("2006-01-02 150405")+" prima del "+prima+".zip")); err != nil {
 				return 0, err
 			}
 		}
-		a.ripristinato = false
 	}
 	if err := os.Rename(prova, dest); err != nil {
 		return 0, err
@@ -330,7 +340,7 @@ var inRete = regexp.MustCompile(`(?i)onedrive|google ?drive|il mio drive|my driv
 // scegliCopia imposta la cartella. Dentro ne crea una con nome fisso: se la lettera E: passa a un'altra chiavetta, la copia non ci finisce per errore.
 func (a *App) scegliCopia(dir string) error {
 	if dir == "" {
-		return a.scriviCopia(statoCopia{})
+		return a.scriviCopia(statoCopia{Prima: a.leggiCopia().Prima})
 	}
 	dir = filepath.Clean(dir)
 	if !filepath.IsAbs(dir) {
@@ -348,7 +358,7 @@ func (a *App) scegliCopia(dir string) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return spiegaDisco(err)
 	}
-	if err := a.scriviCopia(statoCopia{Dir: dir}); err != nil {
+	if err := a.scriviCopia(statoCopia{Dir: dir, Prima: a.leggiCopia().Prima}); err != nil {
 		return err
 	}
 	return a.eseguiCopia()

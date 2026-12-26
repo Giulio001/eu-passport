@@ -10,7 +10,8 @@ function bloccoCopia() {
   const auto = k.dir ? `<dl class="dati"><div><dt>Stato</dt><dd>${k.errore ? '<span class="tag r">Da controllare</span>' : '<span class="tag v">Attiva</span>'}</dd></div><div><dt>Ultima copia</dt><dd>${k.ultima ? `${quandoCopia(k.ultima)}, ${pesoFile(k.dim)}` : 'Nessuna'}</dd></div><div><dt>Cartella</dt><dd style="overflow-wrap:anywhere">${esc(k.dir)}</dd></div></dl>${avv.map(x => `<p class="avviso" style="margin-top:14px">${x}</p>`).join('')}<p class="tenue" style="margin-top:14px">Il programma fa una copia al giorno, la aggiorna mentre lavori e quando premi “Chiudi programma”. Tiene le ultime 14 e una per ogni mese dell’ultimo anno.</p>`
     : '<p>Scegli una chiavetta o un disco esterno: il programma ci salva ogni giorno una copia di tutti i dati e documenti.</p>';
   return blocco('Copia automatica', auto, (k.dir ? bt('copiaOra', 'Fai una copia adesso') + bt('scegliCopia', 'Cambia cartella') + bt('apriCopie', 'Apri cartella') + bt('fermaCopia', 'Disattiva') : bt('scegliCopia', 'Attiva', '', 'primo')))
-    + blocco('Copia a mano e ripristino', `<p>Puoi scaricare una copia in ogni momento. Per tornare a una copia, automatica o scaricata, usa “Ripristina una copia” e scegli il file.</p><p>Le copie contengono tutti i dati e i documenti e <b>non sono protette da password</b>: usa una chiavetta cifrata e tienila in un posto sicuro.</p><p class="tenue" style="overflow-wrap:anywhere">I dati sono in: ${esc(D.cartella)}</p>`, `<a class="bottone" href="/api/backup">Scarica copia</a>${bt('ripristina', 'Ripristina una copia')}${bt('cartella', 'Apri cartella dati')}`);
+    + blocco('Copia a mano e ripristino', `<p>Puoi scaricare una copia in ogni momento. Per tornare a una copia, automatica o scaricata, usa “Ripristina una copia” e scegli il file.</p><p>Le copie contengono tutti i dati e i documenti e <b>non sono protette da password</b>: usa una chiavetta cifrata e tienila in un posto sicuro.</p><p class="tenue" style="overflow-wrap:anywhere">I dati sono in: ${esc(D.cartella)}</p>`, `<a class="bottone" href="/api/backup">Scarica copia</a>${bt('ripristina', 'Ripristina una copia')}${bt('cartella', 'Apri cartella dati')}`)
+    + blocco('Reset dell’archivio', '<p>Cancella clienti, contabilità, scadenze, pratiche, compensi e documenti. Password, impostazioni, regole e nomi dei conti restano. Serve la password.</p>', D.clienti.length ? bt('azzera', 'Azzera archivio', '', 'pericolo') : '<span class="tenue">L’archivio è vuoto</span>');
 }
 // Avviso nella pagina Oggi: solo quando manca una copia recente fuori dal programma.
 function promemoriaCopia() {
@@ -40,7 +41,18 @@ async function chiudiProgramma() {
   const r = await api('POST', 'esci'), e = r?.errore_copia;
   chiuso('Programma chiuso', e ? `<b>La copia di sicurezza non è riuscita.</b> ${esc(e[0].toUpperCase() + e.slice(1))}. I dati sul computer sono salvi: alla prossima apertura il programma riprova.` : `${r?.copia ? 'La copia di sicurezza è aggiornata. ' : ''}Puoi chiudere questa scheda.`);
 }
+function formAzzera() {
+  const n = D.clienti.length;
+  modulo({ titolo: 'Azzerare l’archivio?', bottone: 'Cancella tutti i dati', intro: `Stai per cancellare ${n === 1 ? 'l’unico cliente' : `tutti i ${n} clienti`} con fatture, movimenti, scadenze, pratiche, compensi e documenti. Le impostazioni restano. Prima il programma mette da parte una copia completa, così puoi tornare indietro.`,
+    campi: [{ k: 'password', l: 'Scrivi la tua password per confermare', t: 'password', req: true, largo: true }],
+    async salva(v) {
+      const r = await api('POST', 'azzera', { password: v.password }); scritto = false; finestra().close(); vista = { p: 'impostazioni' }; await ricarica();
+      apriFinestra(`<div class="dentro"><h2>Archivio azzerato</h2><p>I dati di prima sono in questo file, nella cartella dei dati:</p><p style="overflow-wrap:anywhere"><b>${esc(r.copia)}</b></p><p>Per tornare indietro usa “Ripristina una copia” e scegli quel file. Contiene tutti i dati senza protezione: se non ti serve più, cancellalo.</p>${r.rimasti ? `<p class="avviso">${r.rimasti === 1 ? 'Un documento era aperto e non si è cancellato' : `${r.rimasti} documenti erano aperti e non si sono cancellati`}: chiudi i programmi che li usano ed eliminali dalla cartella “documenti”.</p>` : ''}<div class="piede"><button data-az="cartella">Apri cartella dati</button><button class="primo" data-chiudi>Ho capito</button></div></div>`);
+    } });
+  $('.primo', finestra()).classList.add('rosso');
+}
 Object.assign(azioni, {
+  azzera: formAzzera,
   scegliCopia: formCartella, apriCopie: () => api('POST', 'cartella?copie=1'), esci: chiudiProgramma,
   copiaOra: async () => { messaggio('Preparo la copia…'); try { await api('POST', 'copia/ora'); } catch (x) { await ricarica(); throw x; } await ricarica('Copia fatta'); },
   fermaCopia: () => conferma('Disattivare la copia automatica?', 'Le copie già fatte restano nella cartella. Da ora dovrai scaricarle tu.', 'Disattiva', async () => { await api('POST', 'copia', { dir: '' }); finestra().close(); await ricarica('Copia automatica disattivata'); })
