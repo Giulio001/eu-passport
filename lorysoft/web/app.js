@@ -572,7 +572,7 @@ impConti: k => formConti(k),
   ripristina: () => scegliFile('.zip', f => conferma('Ripristinare questa copia?', 'I dati attuali saranno sostituiti e messi in una cartella separata. Poi servirà la password che usavi quando hai creato la copia. Il programma si chiuderà: riaprilo per completare.', 'Ripristina', async () => { await inviaFile('ripristina', [f[0]]); await api('POST', 'esci'); chiuso('Copia pronta', 'Riapri il programma per completare il ripristino.'); })),
   blocca: async () => { await api('POST', 'blocca'); mostraAccesso(true); }
 };
-function chiuso(t, s) { if (finestra().open) finestra().close(); $('#menu').hidden = true; $('#pagina').innerHTML = `<div class="accesso"><h1>${t}</h1><p>${s}</p></div>`; }
+function chiuso(t, s) { D = {}; if (finestra().open) finestra().close(); $('#menu').hidden = true; $('#pagina').innerHTML = `<div class="accesso"><h1>${t}</h1><p>${s}</p></div>`; }
 document.addEventListener('click', async e => {
   if (e.target.closest('[data-chiudi]')) return chiudiFinestra();
   const b = e.target.closest('[data-az]'); if (!b) return; e.preventDefault();

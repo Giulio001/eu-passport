@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"sort"
@@ -145,6 +146,7 @@ func apri(dir string) (*App, error) {
 	if err := os.MkdirAll(filepath.Join(dir, "documenti"), 0o700); err != nil {
 		return nil, err
 	}
+	pulisci(dir)
 	var scritto time.Time
 	if i, err := os.Stat(filepath.Join(dir, "gestionale.db")); err == nil {
 		scritto = i.ModTime()
@@ -166,6 +168,18 @@ func apri(dir string) (*App, error) {
 	}
 	a.iniziaCopie(scritto, ripristino)
 	return a, nil
+}
+
+// pulisci toglie i file provvisori lasciati da una copia interrotta: contengono i dati dei clienti.
+func pulisci(dir string) {
+	for _, m := range []string{"copia-[0-9]*", "verifica-[0-9]*", copiaInCorso} {
+		v, _ := filepath.Glob(filepath.Join(dir, m))
+		for _, f := range v {
+			if err := os.RemoveAll(f); err != nil {
+				log.Print("pulizia: ", err)
+			}
+		}
+	}
 }
 
 const versioneDati = 5

@@ -21,6 +21,7 @@ import (
 // Scelta ed esito stanno in copia.json, non nell'archivio: un ripristino non deve spegnere le copie.
 const (
 	cartellaCopie = "Copie LorySoft"
+	copiaInCorso  = "LorySoft in corso.tmp"
 	copieGiorni   = 14 // le ultime giornaliere
 	copieMesi     = 12 // più l'ultima di ogni mese precedente
 )
@@ -206,7 +207,7 @@ func (a *App) scriviZip(dir string, ora time.Time, prima string) (int64, error) 
 		return 0, err
 	}
 	nome := "LorySoft " + ora.Format("2006-01-02") + ".zip"
-	dest, prova := filepath.Join(dir, nome), filepath.Join(dir, "LorySoft in corso.tmp")
+	dest, prova := filepath.Join(dir, nome), filepath.Join(dir, copiaInCorso)
 	defer os.Remove(prova)
 	if err := a.preparaZip(prova); err != nil {
 		return 0, err

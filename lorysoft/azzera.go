@@ -29,13 +29,17 @@ func (a *App) azzera() (*esitoAzzera, error) {
 	}
 	ora, fino := time.Now(), a.modifiche.Load()
 	nome := "LorySoft " + ora.Format("2006-01-02 150405") + " prima del reset.zip"
-	if err := a.preparaZip(filepath.Join(a.dir, nome)); err != nil {
+	prova := filepath.Join(a.dir, copiaInCorso)
+	defer os.Remove(prova)
+	err := a.preparaZip(prova)
+	if err == nil && a.modifiche.Load() == fino {
+		err = os.Rename(prova, filepath.Join(a.dir, nome))
+	}
+	if err != nil {
 		log.Print("azzera: ", err)
-		os.Remove(filepath.Join(a.dir, nome))
 		return nil, errUtente{errors.New("non riesco a fare la copia di sicurezza, quindi non ho cancellato niente: controlla lo spazio sul disco")}
 	}
 	if a.modifiche.Load() != fino {
-		os.Remove(filepath.Join(a.dir, nome))
 		return nil, errUtente{errors.New("i dati sono cambiati durante la copia, quindi non ho cancellato niente: riprova")}
 	}
 	doc := filepath.Join(a.dir, "documenti")

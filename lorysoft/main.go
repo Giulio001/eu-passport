@@ -78,6 +78,19 @@ func avvia(dir string, browser bool) error {
 	if l == nil {
 		return errors.New("nessuna porta locale disponibile")
 	}
+	// Il programma risponde subito, anche se l'archivio è lento ad aprirsi: un secondo clic non deve avviarne un altro.
+	var h http.Handler
+	pronto := make(chan struct{})
+	s := &http.Server{ReadHeaderTimeout: 10 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/ping" {
+			io.WriteString(w, nomeApp)
+			return
+		}
+		<-pronto
+		h.ServeHTTP(w, r)
+	})}
+	fine := make(chan error, 1)
+	go func() { fine <- s.Serve(l) }()
 	a, err := apri(dir)
 	if err != nil {
 		return err
@@ -89,9 +102,8 @@ func avvia(dir string, browser bool) error {
 	stop := make(chan struct{})
 	defer close(stop)
 	go a.copieAutomatiche(stop)
-	s := &http.Server{Handler: a.rotte(), ReadHeaderTimeout: 10 * time.Second}
-	fine := make(chan error, 1)
-	go func() { fine <- s.Serve(l) }()
+	h = a.rotte()
+	close(pronto)
 	log.Print("aperto su ", url)
 	if browser {
 		if err := mostra(url); err != nil {

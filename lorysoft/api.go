@@ -40,6 +40,9 @@ func scrivi(w http.ResponseWriter, v any, err error) {
 			msg, codice = err.Error(), 400
 		} else {
 			log.Print(err)
+			if m := strings.ToLower(err.Error()); strings.Contains(m, "is full") || strings.Contains(m, "no space") || strings.Contains(m, "not enough space") {
+				msg = "Il disco del computer è pieno: libera spazio e riprova. I dati già salvati sono al sicuro."
+			}
 		}
 		w.WriteHeader(codice)
 		v = map[string]string{"errore": msg}
