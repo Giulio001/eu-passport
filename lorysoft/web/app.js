@@ -59,10 +59,13 @@ function mancanze(c) {
 function disegna() {
   const tardi = D.scadenze.filter(s => !s.fatta && s.data < oggi() && !cl(s.cliente_id).archiviato).length;
   const voci = [['oggi', 'Oggi'], ['clienti', 'Clienti'], ['scadenze', 'Scadenze', tardi], ['pratiche', 'Pratiche'], ['contabilita', 'Contabilità'], ['report', 'KPI e report'], ['compensi', 'I miei compensi'], ['impostazioni', 'Impostazioni']];
+  // Il ridisegno sostituisce i pulsanti: il fuoco torna su quello usato, così si continua da tastiera.
+  const q = document.activeElement?.closest?.('#pagina [data-az], #menu [data-az]')?.dataset, sel = q && `[data-az="${CSS.escape(q.az)}"][data-id="${CSS.escape(q.id || '')}"]`;
   const m = $('#menu'); m.hidden = false;
   m.innerHTML = `<strong>${esc(D.impostazioni.studio_nome || 'LorySoft')}</strong>` + voci.map(([k, t, n]) => `<a href="#" data-az="vai" data-id="${k}" ${vista.p === k || (vista.p === 'cliente' && k === 'clienti') ? 'aria-current="page"' : ''}>${t}${n ? `<b aria-label="${n} in ritardo">${n}</b>` : ''}</a>`).join('')
     + `<button class="fondo" data-az="blocca">Blocca</button><button data-az="esci">Chiudi programma</button>`;
   $('#pagina').innerHTML = pagine[vista.p]();
+  if (sel) ($(sel) || $('#pagina')).focus({ preventScroll: true });
 }
 const testa = (t, az = '', sotto = '') => `<div class="testa"><div><h1>${esc(t)}</h1>${sotto ? `<span class="tenue">${esc(sotto)}</span>` : ''}</div><div class="azioni">${az}</div></div>`;
 const blocco = (t, corpo, az = '') => `<section class="blocco"><div class="testa"><h2>${esc(t)}</h2><div class="azioni">${az}</div></div>${corpo}</section>`;
@@ -128,11 +131,11 @@ const pagine = {
     const c = D.clienti.find(x => x.id === +vista.id) || lista.find(x => x.dentista) || lista[0];
     if (!c) return testa('Contabilità') + blocco('Serve un cliente con partita IVA', `<p>Aggiungi lo studio dentistico, una ditta o una società. Poi potrai importare le fatture XML.</p>${bt('nuovoCliente', 'Nuovo cliente', '', 'primo')}`);
     vista.id = c.id;
-    const sch = [['riepilogo', 'Riepilogo'], ...(c.dentista ? [['pazienti', 'Fatture ai pazienti']] : []), ['fatture', 'Fatture XML'], ['prima', 'Prima nota'], ['registri', 'Registri IVA'], ['ritenute', 'Ritenute'], ['beni', 'Beni strumentali']];
+    const sch = [['riepilogo', 'Riepilogo'], ...(c.dentista ? [['pazienti', 'Pazienti']] : []), ['fatture', 'Fatture'], ['prima', 'Prima nota'], ['registri', 'Registri IVA'], ['ritenute', 'Ritenute'], ['beni', 'Beni'], ['doppia', 'Partita doppia'], ['bilancio', 'Bilancio']];
     if (!sch.some(s => s[0] === vista.s)) vista.s = 'riepilogo';
     return testa('Contabilità', bt('esporta', 'Esporta', c.id) + bt('importaXML', 'Importa fatture XML', '', 'primo'))
       + `<div class="azioni filtri" style="margin-bottom:16px"><label>Cliente <select data-filtro="id">${[...lista, ...(lista.includes(c) ? [] : [c])].map(x => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select></label>${sceltaAnno(anni(['fatture', 'movimenti', 'sanitarie'].flatMap(t => di(t, c.id).map(x => x.data))))}</div>
-      <div class="schede" role="tablist">${sch.map(([k, t]) => `<button role="tab" aria-selected="${vista.s === k}" data-az="scheda" data-id="${k}">${t}</button>`).join('')}</div>` + conti[vista.s](c, String(vista.anno));
+      <div class="schede" role="tablist">${sch.map(([k, t]) => `<button role="tab" aria-selected="${vista.s === k}" tabindex="${vista.s === k ? 0 : -1}" data-az="scheda" data-id="${k}">${t}</button>`).join('')}</div>` + conti[vista.s](c, String(vista.anno));
   },
   compensi() {
     const v = [...D.compensi].sort(perDataInv), y = oggi().slice(0, 4), inc = v.filter(c => c.incassato.startsWith(y));
@@ -169,7 +172,7 @@ const conti = {
     let h = daFare(c, a);
     if (c.regime === 'forfettario') h += `<p class="avviso">Questo cliente è in regime forfettario: il reddito si calcola con il coefficiente di redditività sugli incassi. Le spese qui sotto servono solo per controllo.</p>`;
     h += blocco(`Entrate e uscite ${a} (per data di pagamento)`, `<div class="tab"><table><tbody>${c.dentista ? riga('Incassi dai pazienti', r.pazienti) : ''}${riga(c.dentista ? 'Altre entrate' : 'Entrate', r.altre)}${riga('Totale entrate', r.pazienti + r.altre, 'tot')}${Object.entries(r.voci).sort((x, y) => y[1].deducibile - x[1].deducibile).map(([k, v]) => `<tr><td>${esc(nomeVoce(k))}${v.speso !== v.deducibile ? `<br><small>Spesi ${euro(v.speso)}, deducibili ${euro(v.deducibile)}</small>` : ''}${[...v.avvisi].map(x => `<br><span class="tag a">${esc(x)}</span>`).join('')}</td><td class="num">${euro(-v.deducibile || 0)}</td></tr>`).join('')}${riga('Ammortamento deducibile dei beni strumentali', -r.ammortamenti || 0)}${riga('Risultato stimato', r.risultato, 'tot')}</tbody></table></div>
-      <p class="tenue">Prospetto di lavoro da verificare prima della dichiarazione. ${c.tipo === 'societa_capitali' || c.regime === 'ordinaria' ? '<b>Per la contabilità ordinaria vale la competenza: questo prospetto per cassa non sostituisce il bilancio.</b> ' : ''}${NONESCLUSA}${r.bolli ? ` Bolli addebitati ai pazienti: ${euro(r.bolli)}, non inclusi.` : ''}</p>${Object.keys(r.escluse).length ? '<h3>Movimenti esclusi dal risultato</h3>' + tabella(['Voce', '>Entrate', '>Uscite'], Object.entries(r.escluse).map(([k, v]) => `<tr><td>${esc(nomeVoce(k))}</td><td class="num">${euro(v.entrate)}</td><td class="num">${euro(v.uscite)}</td></tr>`)) : ''}`, '<button data-az="stampa">Stampa</button>');
+      <p class="tenue">Prospetto di lavoro da verificare prima della dichiarazione. ${c.tipo === 'societa_capitali' || c.regime === 'ordinaria' ? '<b>In contabilità ordinaria conta la competenza: usa la scheda Bilancio.</b> ' : ''}${NONESCLUSA}${r.bolli ? ` Bolli addebitati ai pazienti: ${euro(r.bolli)}, non inclusi.` : ''}</p>${Object.keys(r.escluse).length ? '<h3>Movimenti esclusi dal risultato</h3>' + tabella(['Voce', '>Entrate', '>Uscite'], Object.entries(r.escluse).map(([k, v]) => `<tr><td>${esc(nomeVoce(k))}</td><td class="num">${euro(v.entrate)}</td><td class="num">${euro(v.uscite)}</td></tr>`)) : ''}`, '<button data-az="stampa">Stampa</button>');
     if (c.dentista) {
       const s = di('sanitarie', c.id), da = s.filter(x => x.incassata.startsWith(a) && !x.inviata_sts && !x.opposizione), inv = s.filter(x => x.incassata.startsWith(a) && x.inviata_sts), opp = s.filter(x => x.incassata.startsWith(a) && x.opposizione);
       h += blocco(`Tessera Sanitaria: spese pagate nel ${a}`, `<dl class="dati"><div><dt>Da inviare</dt><dd><b>${da.length}</b></dd></div><div><dt>Già inviate</dt><dd>${inv.length}</dd></div><div><dt>Escluse per opposizione del paziente</dt><dd>${opp.length}</dd></div></dl><p class="tenue">L’invio si fa dal sito Sistema TS o dal software dello studio. Qui registri che è stato fatto. Il termine è tra le scadenze del cliente.</p>`, da.length ? bt('segnaSTS', 'Segna come inviate', c.id) : '');
@@ -216,9 +219,14 @@ const conti = {
     return blocco('Beni strumentali', '<p class="tenue">Attrezzature che si ammortizzano in più anni, come riuniti, radiografici e autoclavi. L’aliquota è proposta dalla tabella ministeriale in base al tipo di bene.</p>' + tabella(['Bene', 'Acquisto', '>Costo', '>Aliquota', `>Quota ${a}`, '>Deducibile', '>Residuo', ''], di('cespiti', c.id).sort(perData).map(b => { const q = C.quota(b, +a), dopo = +b.data.slice(0, 4) > +a; return `<tr><td>${esc(b.descrizione)}${b.dismesso ? `<br><small>Dismesso il ${dt(b.dismesso)}</small>` : ''}</td><td class="data">${dt(b.data)}</td><td class="num">${euro(b.costo)}</td><td class="num">${String(b.aliquota).replace('.', ',')}%</td><td class="num">${dopo ? '—' : euro(q.quota)}</td><td class="num">${dopo ? '—' : euro(C.quotaDeducibile(b, +a, ctx(c)))}</td><td class="num">${euro(q.residuo)}</td><td class="fine">${bt('bene', 'Modifica', b.id, 'piccolo')}</td></tr>`; }), 'Nessun bene registrato.'), bt('nuovoBene', 'Aggiungi bene', c.id, 'primo'));
   }
 };
-const residuo = f => f.totale - (X.pagato.get(f.id) || 0);
+// Quanto si paga davvero: con la scissione dei pagamenti il cliente non versa l'IVA; con l'inversione contabile l'IVA non va al fornitore.
+const dovuto = f => f.verso === 'emessa' ? f.totale - C.somma((X.aliquote.get(f.id) || []).filter(q => q.esigibilita === 'S'), q => q.imposta) : f.tipo === 'TD16' ? 0 : C.INTEGRAZIONE.test(f.tipo) ? f.totale - f.iva : f.totale;
+const residuo = f => dovuto(f) - (X.pagato.get(f.id) || 0);
 const catUscita = c => Object.entries(F.NATURE).filter(([k]) => c.dentista || k !== 'laboratorio').map(([k]) => [k, nomeVoce(k)]), catEntrata = () => [...D.impostazioni.categorie_entrata.split('\n').filter(Boolean), F.PERSONALI];
 
+function ivaDetraibile(f) { const v = associate(f), lorda = C.somma(v, x => x.r.importo * x.r.aliquota / 100), detr = C.somma(v, x => x.r.importo * x.r.aliquota / 100 * F.IVA[x.codice].d / 100); return lorda ? Math.round(f.iva * detr / lorda) : 0; }
+// Nell'inversione contabile al fornitore si paga il solo imponibile.
+const dividiPagamento = (f, v, imp) => C.INTEGRAZIONE.test(f.tipo) ? F.dividi({ ...f, iva: 0, totale: f.totale - f.iva }, v.map(x => ({ ...x, r: { ...x.r, aliquota: 0 } })), imp) : F.dividi(f, v, imp);
 // IVA a debito e detraibile di un cliente, con gli elementi che il programma non può decidere da solo.
 function calcolaLiquidazione(c, a) {
   const acq = [], ven = [], avv = new Set(), nel = f => f.registrata.startsWith(a) && !f.annullata; let daAss = 0;
@@ -226,8 +234,8 @@ function calcolaLiquidazione(c, a) {
     const al = X.aliquote.get(f.id) || [];
     if (al.some(q => q.esigibilita === 'D')) avv.add(`Fattura ${f.numero} di ${f.controparte}: IVA a esigibilità differita, inserita alla registrazione.`);
     if (f.verso === 'emessa') { ven.push({ data: f.registrata, imposta: C.somma(al.filter(q => q.esigibilita !== 'S'), q => q.imposta) }); continue; }
-    const v = associate(f), lorda = C.somma(v, x => x.r.importo * x.r.aliquota / 100), detr = C.somma(v, x => x.r.importo * x.r.aliquota / 100 * F.IVA[x.codice].d / 100);
-    acq.push({ data: f.registrata, imposta: lorda ? Math.round(f.iva * detr / lorda) : 0 });
+    const v = associate(f);
+    acq.push({ data: f.registrata, imposta: ivaDetraibile(f) });
     if (C.INTEGRAZIONE.test(f.tipo)) ven.push({ data: f.registrata, imposta: f.iva });
     else if (al.some(q => /^N6/.test(q.natura_iva))) avv.add(`Fattura ${f.numero} di ${f.controparte}: inversione contabile da integrare con l’IVA.`);
     if (v.some(x => !x.fonte)) daAss++;
@@ -321,17 +329,18 @@ function formPagamento(id) {
     cambia(q, nota) {
       const imp = C.euroInCent(q.importo); if (!imp) return nota('importo', '');
       const rit = f.ritenuta ? Math.round(f.ritenuta * imp / f.totale) : 0;
-      nota('importo', (rit ? `Al fornitore: ${euro(imp - rit)}. Ritenuta da versare con F24: ${euro(rit)}${q.data ? `, entro il ${dt(C.versamento(q.data.slice(0, 7)))}` : ''}.\n` : '') + F.dividi(f, v, imp).map(p => { const d = F.deducibilita({ categoria: p.natura, data: q.data || oggi(), metodo: q.metodo }, x), t = F.tetto(p.natura, 0, (q.data || oggi()).slice(0, 4), x); return `${nomeVoce(p.natura)}: ${euro(p.importo)}, ${d.fuori ? 'fuori dal reddito' : `deducibile ${pct(d.pct)}`}${detrae && p.iva ? `, IVA detraibile ${euro(p.iva)}` : ''}${d.avviso && !d.fuori ? ` (${d.avviso.toLowerCase()})` : ''}${t ? ` (limite annuo: ${t.testo})` : ''}`; }).join('\n'));
+      nota('importo', (rit ? `Al fornitore: ${euro(imp - rit)}. Ritenuta da versare con F24: ${euro(rit)}${q.data ? `, entro il ${dt(C.versamento(q.data.slice(0, 7)))}` : ''}.\n` : '') + dividiPagamento(f, v, imp).map(p => { const d = F.deducibilita({ categoria: p.natura, data: q.data || oggi(), metodo: q.metodo }, x), t = F.tetto(p.natura, 0, (q.data || oggi()).slice(0, 4), x); return `${nomeVoce(p.natura)}: ${euro(p.importo)}, ${d.fuori ? 'fuori dal reddito' : `deducibile ${pct(d.pct)}`}${detrae && p.iva ? `, IVA detraibile ${euro(p.iva)}` : ''}${d.avviso && !d.fuori ? ` (${d.avviso.toLowerCase()})` : ''}${t ? ` (limite annuo: ${t.testo})` : ''}`; }).join('\n'));
     },
-    async salva(q) { if (!q.importo) throw Error('Indica l’importo pagato.'); await api('POST', 'pagamento', F.dividi(f, v, q.importo).map(p => ({ cliente_id: c.id, fattura_id: id, verso: 'uscita', data: q.data, metodo: q.metodo, descrizione: `Fattura ${f.numero} ${f.controparte}`, categoria: p.natura, importo: p.importo, iva: p.iva, deducibile: null }))); await ricarica('Pagamento registrato'); } });
+    async salva(q) { if (!q.importo) throw Error('Indica l’importo pagato.'); await api('POST', 'pagamento', dividiPagamento(f, v, q.importo).map(p => ({ cliente_id: c.id, fattura_id: id, verso: 'uscita', data: q.data, metodo: q.metodo, descrizione: `Fattura ${f.numero} ${f.controparte}`, categoria: p.natura, importo: p.importo, iva: p.iva, deducibile: null }))); await ricarica('Pagamento registrato'); } });
 }
 function formMovimento(x, c, verso, fatt) {
   const e = verso === 'entrata', res = fatt && residuo(fatt), detrae = !ivaIndetraibile(c), soglia = a => F.regola('bene_soglia', a, regole());
   // Con una fattura si registra qui solo l'incasso: i pagamenti ai fornitori passano da formPagamento.
-  const quotaIva = imp => !fatt?.totale || !detrae ? 0 : Math.round(fatt.iva * imp / fatt.totale);
+  const quotaIva = imp => !fatt?.totale || !detrae || dovuto(fatt) !== fatt.totale ? 0 : Math.round(fatt.iva * imp / fatt.totale);
   moduloDati('movimenti', x, x ? 'Modifica movimento' : fatt ? (e ? 'Registra incasso' : 'Registra pagamento') : e ? 'Nuova entrata' : 'Nuova uscita', [
     { k: 'descrizione', l: 'Descrizione', req: true, largo: true },
     { k: 'categoria', l: e ? 'Categoria' : 'Natura del costo', t: 'select', opt: [['', 'Scegli…'], ...(e ? catEntrata() : catUscita(c))], req: true, largo: true },
+    ...(fatt || x?.fattura_id ? [] : [{ k: 'conto', l: 'Conto per la partita doppia', t: 'select', largo: true, opt: [['', 'Automatico'], ...contiTutti().flatMap(y => y[1]).map(k => [k, nomeConto(k)])], aiuto: 'Per F24, rate di prestiti e prelievi indica il conto preciso. Negli altri casi lascia “Automatico”.', se: v => v.conto || ['imposte', 'personali', 'contributi', F.PERSONALI].includes(v.categoria) }]),
     { k: 'data', l: e ? 'Data dell’incasso' : 'Data del pagamento', t: 'date', req: true }, { k: 'metodo', l: e ? 'Incassato con' : 'Pagato con', t: 'select', opt: [['', 'Non indicato'], ...METODI] },
     { k: 'importo', l: 'Importo totale in euro', t: 'euro', req: true, aiuto: e ? '' : 'Se c’è una ritenuta d’acconto, indica l’importo prima della ritenuta' },
     { k: 'iva', l: e ? 'Di cui IVA' : 'Di cui IVA detraibile', t: 'euro', zero: true, aiuto: detrae ? 'Non conta come costo o ricavo' : 'Zero: per questo cliente l’IVA è un costo' },
@@ -487,7 +496,7 @@ const azioni = {
   associaTutte: id => { const f = di('fatture', +id).filter(daAssociare).sort((a, b) => a.registrata.localeCompare(b.registrata) || a.protocollo - b.protocollo)[0]; f ? formAssocia(f.id, 'altre') : messaggio('Tutte le righe sono associate'); },
   ritenutaVersata: k => { const [id, m, d] = k.split('|'); modulo({ titolo: `Ritenute di ${MESI[+m.slice(5) - 1]} ${m.slice(0, 4)}`, intro: 'Lascia vuota la data per segnarle di nuovo come da versare.', valori: { data: d || oggi() }, campi: [{ k: 'data', l: 'Versate il', t: 'date' }], async salva(v) { await api('POST', 'parametro', { cliente_id: +id, anno: m.slice(0, 4), chiave: 'ritenute-' + m.slice(5), valore: v.data }); await ricarica('Salvato'); } }); },
   creditoIva: id => { const a = String(vista.anno), p = D.parametri.find(x => x.cliente_id === +id && x.anno === a && x.chiave === 'credito_iva'); modulo({ titolo: `Credito IVA a inizio ${a}`, valori: { v: p ? +p.valore : 0 }, campi: [{ k: 'v', l: 'Credito riportato in euro', t: 'euro', zero: true, largo: true, aiuto: 'Dalla dichiarazione IVA dell’anno prima, solo la parte in detrazione' }], async salva(q) { if (q.v < 0) throw Error('Il credito non può essere negativo.'); await api('POST', 'parametro', { cliente_id: +id, anno: a, chiave: 'credito_iva', valore: q.v ? String(q.v) : '' }); await ricarica('Salvato'); } }); },
-  impConti: () => { const o = conti_(), k = Object.keys(F.NATURE); modulo({ titolo: 'Codici dei conti', intro: 'Facoltativi: scrivi i codici del tuo piano dei conti, per esempio 68/10/020. Compariranno accanto alle nature di costo e nelle esportazioni.', valori: o, campi: k.map(x => ({ k: x, l: F.NATURE[x].n })), async salva(v) { await api('POST', 'impostazioni', { conti: JSON.stringify(Object.fromEntries(Object.entries(v).filter(x => x[1]))) }); await ricarica('Codici salvati'); } }); },
+  impConti: () => { const o = conti_(), k = [...Object.keys(F.NATURE), ...Object.keys(P.PIANO), ...Object.keys(pianoMio())]; modulo({ titolo: 'Codici dei conti', intro: 'Facoltativi: scrivi i codici del tuo piano dei conti, per esempio 68/10/020. Compariranno accanto alle nature di costo e nelle esportazioni.', valori: o, campi: k.map(x => ({ k: x, l: P.PIANO[x]?.n || pianoMio()[x]?.n || F.NATURE[x].n })), async salva(v) { await api('POST', 'impostazioni', { conti: JSON.stringify(Object.fromEntries(Object.entries(v).filter(x => x[1]))) }); await ricarica('Codici salvati'); } }); },
   modelloClienti: () => scaricaCSV('modello-clienti.csv', [COLCLI, ['privato', 'Rossi Mario', 'RSSMRA85T10A562S', '', 'mario@esempio.it', '', 'Via Roma 1, Pisa', '730'], ['ditta', 'Bianchi Anna', '', '12345678903', '', '', '', '']]),
   importaClienti: () => scegliFile('.csv', f => importaClienti(f[0])), eliminaMappa: id => conferma('Togliere l’associazione?', 'Le righe future di questo fornitore torneranno da confermare. I pagamenti già registrati non cambiano.', 'Togli', async () => { await api('DELETE', 'dati/mappature/' + id); await ricarica('Associazione tolta'); }),
   mappature: id => apriFinestra(`<div class="dentro"><h2>Fornitori associati</h2>${tabella(['Fornitore', 'Righe', 'Natura del costo', 'Codice IVA', ''], di('mappature', +id).sort((a, b) => a.nome.localeCompare(b.nome, 'it') || a.descrizione.localeCompare(b.descrizione)).map(m => `<tr><td>${esc(m.nome)}<br><small>${esc(m.fornitore)}</small></td><td>${m.descrizione ? esc(m.descrizione) : 'Tutte'}</td><td>${esc(nomeVoce(m.natura))}</td><td>${m.codice_iva ? esc(F.IVA[m.codice_iva].n) : 'Automatico'}</td><td class="fine">${bt('eliminaMappa', 'Togli', m.id, 'piccolo')}</td></tr>`), 'Nessuna associazione: si creano confermando le righe di una fattura.')}<div class="piede"><button class="primo" data-chiudi>Chiudi</button></div></div>`),
@@ -513,9 +522,16 @@ const azioni = {
 };
 function chiuso(t, s) { if (finestra().open) finestra().close(); $('#menu').hidden = true; $('#pagina').innerHTML = `<div class="accesso"><h1>${t}</h1><p>${s}</p></div>`; }
 document.addEventListener('click', async e => {
-  if (e.target.closest('[data-chiudi]')) return finestra().close();
+  if (e.target.closest('[data-chiudi]')) return chiudiFinestra();
   const b = e.target.closest('[data-az]'); if (!b) return; e.preventDefault();
   try { await azioni[b.dataset.az](b.dataset.id); } catch (x) { messaggio(x.message, 1); }
+});
+finestra().addEventListener('input', () => { scritto = true; });
+finestra().addEventListener('close', () => { scritto = false; });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && finestra().open) { e.preventDefault(); return chiudiFinestra(); }
+  const t = e.target.closest?.('[role=tab]'); if (!t) return; const v = [...t.parentNode.children], i = v.indexOf(t), n = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: v.length - 1 }[e.key];
+  if (n !== undefined) { e.preventDefault(); const x = v[(n + v.length) % v.length]; x.focus(); x.click(); }
 });
 document.addEventListener('change', async e => {
   if (e.target.dataset.cambia === 'fatta') { const s = D.scadenze.find(x => x.id === +e.target.dataset.id); try { await api('PUT', 'dati/scadenze/' + s.id, { fatta: e.target.checked }); await ricarica(e.target.checked ? 'Segnata come fatta' : 'Riaperta'); } catch (x) { messaggio(x.message, 1); e.target.checked = !e.target.checked; } }

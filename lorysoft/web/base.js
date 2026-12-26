@@ -23,7 +23,16 @@ function messaggio(t, ko) {
   $('#messaggi').replaceChildren(d); setTimeout(() => d.remove(), ko ? 9000 : 4000);
 }
 const finestra = () => $('#finestra');
-function apriFinestra(html) { const f = finestra(); f.innerHTML = html; if (!f.open) f.showModal(); f.scrollTop = 0; return f; }
+// Se in una finestra è stato scritto qualcosa, prima di chiuderla si chiede conferma.
+let scritto = false;
+function chiudiFinestra() {
+  const f = finestra(); if (!scritto) return f.close(); if ($('.perdi', f)) return $('.perdi button', f).focus();
+  const d = document.createElement('div'); d.className = 'perdi'; d.setAttribute('role', 'alert');
+  d.innerHTML = '<span>Ci sono dati non salvati.</span><button type="button" class="piccolo">Continua a modificare</button><button type="button" class="piccolo pericolo">Chiudi senza salvare</button>';
+  const [a, b] = d.querySelectorAll('button'), prima = document.activeElement; a.onclick = () => { d.remove(); prima?.isConnected && prima.focus(); }; b.onclick = () => f.close();
+  f.append(d); a.focus();
+}
+function apriFinestra(html) { const f = finestra(); scritto = false; f.innerHTML = html; if (!f.open) f.showModal(); f.scrollTop = 0; return f; }
 
 function campo(c, v) {
   const id = 'c-' + c.k, val = c.t === 'euro' ? perCampo(v) : v ?? '', com = `id="${id}" name="${c.k}" ${c.req ? 'required' : ''}`;
@@ -84,4 +93,4 @@ function scaricaCSV(nome, righe) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + righe.map(r => r.map(cella).join(';')).join('\r\n')], { type: 'text/csv' }));
   a.download = nome; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
-const tabella = (teste, righe, vuoto) => righe.length ? `<div class="tab"><table><thead><tr>${teste.map(t => { const n = t[0] === '>'; return `<th scope="col" ${n ? 'class="num"' : ''}>${esc(n ? t.slice(1) : t)}</th>`; }).join('')}</tr></thead><tbody>${righe.join('')}</tbody></table></div>` : `<p class="tenue">${esc(vuoto)}</p>`;
+const tabella = (teste, righe, vuoto) => righe.length ? `<div class="tab"><table><thead><tr>${teste.map((t, i) => { if (!t) return `<th scope="col"><span class="nascosto">${i ? 'Azioni' : 'Scelta'}</span></th>`; const n = t[0] === '>'; return `<th scope="col" ${n ? 'class="num"' : ''}>${esc(n ? t.slice(1) : t)}</th>`; }).join('')}</tr></thead><tbody>${righe.join('')}</tbody></table></div>` : `<p class="tenue">${esc(vuoto)}</p>`;

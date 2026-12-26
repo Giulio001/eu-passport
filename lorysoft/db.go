@@ -69,7 +69,13 @@ CREATE TABLE IF NOT EXISTS movimenti(
  fattura_id INTEGER REFERENCES fatture(id) ON DELETE SET NULL,
  data TEXT NOT NULL, verso TEXT NOT NULL CHECK(verso IN ('entrata','uscita')), descrizione TEXT NOT NULL,
  categoria TEXT NOT NULL, metodo TEXT NOT NULL DEFAULT '', importo INTEGER NOT NULL, iva INTEGER NOT NULL DEFAULT 0,
- deducibile REAL CHECK(deducibile BETWEEN 0 AND 100));
+ deducibile REAL CHECK(deducibile BETWEEN 0 AND 100), conto TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS scritture(
+ id INTEGER PRIMARY KEY, cliente_id INTEGER NOT NULL REFERENCES clienti(id) ON DELETE CASCADE, data TEXT NOT NULL,
+ descrizione TEXT NOT NULL, tipo TEXT NOT NULL, storno INTEGER NOT NULL DEFAULT 0, righe TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS chiusure(
+ id INTEGER PRIMARY KEY, cliente_id INTEGER NOT NULL REFERENCES clienti(id) ON DELETE CASCADE, anno TEXT NOT NULL,
+ giornale TEXT NOT NULL, UNIQUE(cliente_id, anno));
 CREATE TABLE IF NOT EXISTS sanitarie(
  id INTEGER PRIMARY KEY, cliente_id INTEGER NOT NULL REFERENCES clienti(id) ON DELETE CASCADE,
  numero TEXT NOT NULL, data TEXT NOT NULL, paziente TEXT NOT NULL DEFAULT '', esente INTEGER NOT NULL,
@@ -99,7 +105,7 @@ var colonne = map[string]map[string]byte{
 	"pratiche":  {"cliente_id": 'I', "tipo": 'T', "anno": 'I', "stato": 'T', "ore": 'n', "note": 't'},
 	"checklist": {"pratica_id": 'I', "testo": 'T', "ricevuto": 'b'},
 	"movimenti": {"cliente_id": 'I', "fattura_id": 'i', "data": 'D', "verso": 'T', "descrizione": 'T', "categoria": 'T',
-		"metodo": 't', "importo": 'I', "iva": 'N', "deducibile": 'p'},
+		"metodo": 't', "importo": 'I', "iva": 'N', "deducibile": 'p', "conto": 't'},
 	"sanitarie": {"cliente_id": 'I', "numero": 'T', "data": 'D', "paziente": 't', "esente": 'I', "imponibile": 'N', "iva": 'N',
 		"bollo": 'N', "incassata": 'd', "metodo": 't', "opposizione": 'b', "inviata_sts": 'd'},
 	"cespiti": {"cliente_id": 'I', "descrizione": 'T', "data": 'D', "costo": 'I', "aliquota": 'n', "primo_ridotto": 'b', "natura": 't', "dismesso": 'd'},
@@ -108,6 +114,8 @@ var colonne = map[string]map[string]byte{
 	"proroghe":  {},
 	"aliquote":  {},
 	"parametri": {},
+	"scritture": {},
+	"chiusure":  {},
 	"righe":     {},
 	"mappature": {},
 	"documenti": {},
@@ -142,7 +150,7 @@ func apri(dir string) (*App, error) {
 	return &App{db: db, dir: dir, esci: make(chan struct{}, 1)}, nil
 }
 
-const versioneDati = 3
+const versioneDati = 4
 
 // dallaVersione contiene le modifiche per portare un archivio esistente alla versione successiva.
 var dallaVersione = map[int]string{
@@ -153,6 +161,7 @@ INSERT INTO aliquote(fattura_id,aliquota,natura_iva,imponibile,imposta)
  SELECT fattura_id,aliquota,natura_iva,sum(importo),CAST(round(sum(importo)*aliquota/100) AS INTEGER) FROM righe
  WHERE fattura_id IN (SELECT id FROM fatture WHERE annullata=0) GROUP BY fattura_id,aliquota,natura_iva;`,
 	2: `ALTER TABLE fatture ADD COLUMN corretta TEXT NOT NULL DEFAULT '';`,
+	3: `ALTER TABLE movimenti ADD COLUMN conto TEXT NOT NULL DEFAULT '';`,
 }
 
 func aggiorna(db *sql.DB) error {

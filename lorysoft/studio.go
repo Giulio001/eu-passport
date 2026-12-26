@@ -27,7 +27,7 @@ var predefinite = map[string]string{
 	"bollo_importo": "2", "bollo_soglia": "77,47",
 	"mesi_non": "36", "mesi_poco": "36", "mesi_abbastanza": "24", "mesi_molto": "6",
 	"giorni_preavviso": "30", "minuti_blocco": "30", "anni_conservazione": "10",
-	"conti": "{}", "regole": "{}",
+	"conti": "{}", "piano": "{}", "regole": "{}",
 	"categorie_entrata": "Prestazioni professionali\nVendite\nRimborsi\nAltre entrate",
 }
 
@@ -264,6 +264,13 @@ func controllaImpostazione(k, v string) error {
 		var x map[string]string
 		if json.Unmarshal([]byte(v), &x) != nil {
 			return errUtente{errors.New("codici dei conti non validi")}
+		}
+		return nil
+	}
+	if k == "piano" {
+		var x map[string]map[string]string
+		if json.Unmarshal([]byte(v), &x) != nil {
+			return errUtente{errors.New("piano dei conti non valido")}
 		}
 		return nil
 	}

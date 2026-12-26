@@ -170,10 +170,11 @@ func TestAggiornamento(t *testing.T) {
 	defer db.Close()
 	db.SetMaxOpenConns(1)
 	v1 := strings.Replace(schema, "\n ritenuta INTEGER NOT NULL DEFAULT 0, scadenza TEXT NOT NULL DEFAULT '', modalita TEXT NOT NULL DEFAULT '', corretta TEXT NOT NULL DEFAULT '',", "", 1)
+	v1 = strings.Replace(v1, ", conto TEXT NOT NULL DEFAULT ''", "", 1)
 	if v1 == schema {
 		t.Fatal("schema cambiato: aggiornare il test")
 	}
-	if _, err := db.Exec(v1 + `DROP TABLE aliquote; DROP TABLE parametri; DROP TABLE originali; PRAGMA user_version=1;
+	if _, err := db.Exec(v1 + `DROP TABLE aliquote; DROP TABLE parametri; DROP TABLE originali; DROP TABLE scritture; DROP TABLE chiusure; PRAGMA user_version=1;
 		INSERT INTO clienti(id,tipo,nome) VALUES(1,'ditta','V');
 		INSERT INTO fatture(id,cliente_id,chiave,verso,tipo,numero,data,controparte,imponibile,iva,totale,registrata) VALUES(1,1,'k','ricevuta','TD01','1','2026-01-01','F',10000,2200,12200,'2026-01-02');
 		INSERT INTO righe(fattura_id,chiave,descrizione,importo,aliquota,natura_iva) VALUES(1,'a','a',10000,22,'');`); err != nil {
@@ -292,4 +293,42 @@ func TestCorrezioni(t *testing.T) {
 	if s, _ := p.json("POST", "/api/fattura/2/originale", ""); s != 400 {
 		t.Error("una fattura scritta a mano non ha originale")
 	}
+}
+
+func TestPartitaDoppia(t *testing.T) {
+	p, a := nuova(t, t.TempDir())
+	defer a.db.Close()
+	defer p.srv.Close()
+	p.ok("POST", "/api/accesso", `{"password":"una frase lunga"}`)
+	p.ok("POST", "/api/dati/clienti", `{"tipo":"ditta","nome":"Verdi","piva":"12345678903"}`)
+	s := func(id, data, righe string) string {
+		return `{"id":` + id + `,"cliente_id":1,"data":"` + data + `","descrizione":"x","tipo":"manuale","righe":` + righe + `}`
+	}
+	const buona = `[["p.banca",100],["p.capitale",-100]]`
+	p.ok("POST", "/api/scrittura", s("0", "2026-05-01", buona))
+	rifiuta := func(url, corpo string) {
+		t.Helper()
+		if c, b := p.json("POST", url, corpo); c != 400 {
+			t.Errorf("accettato %s: %s", corpo, b)
+		}
+	}
+	for _, r := range []string{`[["p.banca",100],["p.capitale",-99]]`, `[["p.banca",0],["p.capitale",0]]`, `[["p.banca",100]]`, `[["",1],["p.cassa",-1]]`, `[["a",0.5],["b",-0.5]]`, `null`} {
+		rifiuta("/api/scrittura", s("0", "2026-05-01", r))
+	}
+	rifiuta("/api/chiusura", `{"cliente_id":1,"anno":"2026","giornale":[{"data":"2027-01-01","righe":`+buona+`}]}`)
+	p.ok("POST", "/api/chiusura", `{"cliente_id":1,"anno":"2026","giornale":[{"data":"2026-05-01","righe":`+buona+`}]}`)
+	rifiuta("/api/scrittura", s("0", "2026-06-01", buona))
+	rifiuta("/api/scrittura", s("1", "2027-06-01", buona))
+	if c, _ := p.json("DELETE", "/api/dati/scritture/1", ""); c != 400 {
+		t.Error("eliminata una scrittura di un esercizio chiuso")
+	}
+	if c, _ := p.json("DELETE", "/api/dati/chiusure/1", ""); c != 400 {
+		t.Error("chiusura tolta senza passare dalla riapertura")
+	}
+	p.ok("POST", "/api/scrittura", s("0", "2027-06-01", buona))
+	p.ok("POST", "/api/chiusura", `{"cliente_id":1,"anno":"2027","giornale":[{"data":"2027-06-01","righe":`+buona+`}]}`)
+	rifiuta("/api/chiusura", `{"cliente_id":1,"anno":"2026"}`)
+	p.ok("POST", "/api/chiusura", `{"cliente_id":1,"anno":"2027"}`)
+	p.ok("POST", "/api/chiusura", `{"cliente_id":1,"anno":"2026"}`)
+	p.ok("DELETE", "/api/dati/scritture/1", "")
 }

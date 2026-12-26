@@ -52,7 +52,7 @@ const nomePeriodo = (c, i) => c.periodo_iva === 'mensile' ? MESI[i] : `${i + 1}Â
 // Fogli della contabilitÃ  di un cliente, nell'ordine in cui servono. Quelli vuoti sono esclusi.
 function fogliContabilita(c, a) {
   return [['Riepilogo', fogli.riepilogo(c, a)], ['Fatture', fogli.fatture(c, a)], ['Righe e conti', fogli.righe(c, a)], ['Registro IVA acquisti', fogli.registro(c, a, 'ricevuta')], ['Registro IVA vendite', fogli.registro(c, a, 'emessa')],
-    ...(c.periodo_iva && c.regime !== 'forfettario' ? [['Liquidazioni IVA', fogli.liquidazioni(c, a)]] : []), ['Prima nota', fogli.prima(c, a)], ['Ritenute', fogli.ritenute(c, a)], ['Fatture pazienti', fogli.pazienti(c, a)], ['Beni strumentali', fogli.beni(c, a)]].filter(f => f[1].length > 1);
+    ...(c.periodo_iva && c.regime !== 'forfettario' ? [['Liquidazioni IVA', fogli.liquidazioni(c, a)]] : []), ['Prima nota', fogli.prima(c, a)], ['Ritenute', fogli.ritenute(c, a)], ['Fatture pazienti', fogli.pazienti(c, a)], ['Beni strumentali', fogli.beni(c, a)], ['Libro giornale', fogli.giornale(c, a)], ['Situazione contabile', fogli.verifica(c, a)], ['Bilancio', fogli.bilancio(c, a)]].filter(f => f[1].length > 1);
 }
 function chiediEsporta(id) {
   const c = cl(+id), a = String(vista.anno), v = fogliContabilita(c, a), x = fattureDi(c, a).filter(f => !f.annullata).length;

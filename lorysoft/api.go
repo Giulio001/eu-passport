@@ -120,6 +120,8 @@ func (a *App) rotte() http.Handler {
 	m.HandleFunc("POST /api/parametro", func(w http.ResponseWriter, r *http.Request) { scrivi(w, true, a.parametro(r)) })
 	m.HandleFunc("POST /api/fattura", func(w http.ResponseWriter, r *http.Request) { v, err := a.scriviFattura(r); scrivi(w, v, err) })
 	m.HandleFunc("POST /api/fattura/{id}/originale", func(w http.ResponseWriter, r *http.Request) { scrivi(w, true, a.tornaOriginale(r.PathValue("id"))) })
+	m.HandleFunc("POST /api/scrittura", func(w http.ResponseWriter, r *http.Request) { v, err := a.scrittura(r); scrivi(w, v, err) })
+	m.HandleFunc("POST /api/chiusura", func(w http.ResponseWriter, r *http.Request) { scrivi(w, true, a.chiusura(r)) })
 	m.HandleFunc("POST /api/numerazione", func(w http.ResponseWriter, r *http.Request) { scrivi(w, true, a.numerazione(r)) })
 	m.HandleFunc("POST /api/esci", func(w http.ResponseWriter, r *http.Request) {
 		scrivi(w, true, nil)
@@ -180,9 +182,16 @@ func (a *App) elimina(r *http.Request) error {
 	if _, ok := colonne[tab]; !ok {
 		return errUtente{errors.New("archivio sconosciuto")}
 	}
-	if tab == "fatture" {
+	switch tab {
+	case "fatture":
 		_, err := a.togliFattura(id)
 		return err
+	case "chiusure":
+		return errUtente{errors.New("usa “Riapri l'esercizio”")}
+	case "scritture":
+		if err := a.scritturaLibera(id); err != nil {
+			return err
+		}
 	}
 	var file []map[string]any
 	var err error
