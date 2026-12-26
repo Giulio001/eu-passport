@@ -100,6 +100,7 @@ function inRitardo(c) {
     for (const [m, n] of Object.entries(g)) { const e = C.versamento(m); if (n > 0 && e < oggi() && !piccolo(n) && !daSegnare(c.id, a, 'ritenute-' + m.slice(5))) v.push({ k: 'rit', t: `Ritenute di ${MESI[+m.slice(5) - 1]} ${a}`, importo: n, scadenza: e, segna: [a, 'ritenute-' + m.slice(5)] }); }
     if (c.periodo_iva && c.regime !== 'forfettario') for (const p of calcolaLiquidazione(c, a).v) if (p.saldo > 0 && p.entro < oggi() && !piccolo(p.saldo) && !daSegnare(c.id, a, 'iva-' + p.i)) v.push({ k: c.periodo_iva === 'mensile' ? 'ivam' : p.i === 3 ? 'ivas' : 'ivat', t: `IVA ${nomePeriodo(c, p.i)} ${a}`, importo: p.saldo, scadenza: p.entro, segna: [a, 'iva-' + p.i] });
   }
+  for (const f of f24Paghe(c)) if (f.entro < oggi() && f.entro >= `${anno - 1}-01-01`) { const n = C.somma(f.v.filter(d => d.t !== 'inps'), d => d.segno * d.resta), d = f.v.find(x => x.t === 'irpef'); if (d && n > 0) v.push({ k: 'dip', t: `Ritenute sugli stipendi, ${meseAnno(d.rif)}`, importo: n, scadenza: f.entro }); }
   for (const s of di('scadenze', c.id)) if (!s.fatta && s.data < oggi() && /-(saldo|acconto2|imu\d)$/.test(s.chiave || '')) v.push({ k: ravvDi(s), t: s.titolo, importo: s.importo || 0, scadenza: s.data, scad: s.id });
   return v.sort((x, y) => x.scadenza < y.scadenza ? -1 : 1);
 }

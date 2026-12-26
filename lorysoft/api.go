@@ -83,7 +83,7 @@ func (a *App) rotte() http.Handler {
 			scrivi(w, nil, err)
 			return
 		}
-		out := map[string]any{"cartella": a.dir, "impostazioni": imp}
+		out := map[string]any{"cartella": a.dir, "impostazioni": imp, "copia": a.vistaCopia()}
 		if out["protocolli"], err = a.righe("SELECT * FROM protocolli"); err != nil {
 			scrivi(w, nil, err)
 			return
@@ -113,7 +113,17 @@ func (a *App) rotte() http.Handler {
 	m.HandleFunc("GET /api/allegato/{id}/{n}", a.scaricaAllegato)
 	m.HandleFunc("GET /api/originale/{id}", a.scaricaOriginale)
 	m.HandleFunc("GET /api/originali/{id}", a.scaricaOriginali)
-	m.HandleFunc("POST /api/cartella", func(w http.ResponseWriter, r *http.Request) { scrivi(w, true, mostra(a.dir)) })
+	m.HandleFunc("POST /api/cartella", func(w http.ResponseWriter, r *http.Request) {
+		dir := a.dir
+		if r.FormValue("copie") != "" {
+			dir = a.leggiCopia().Dir
+			if err := cartellaPronta(dir); err != nil {
+				scrivi(w, nil, err)
+				return
+			}
+		}
+		scrivi(w, true, mostra(dir))
+	})
 	m.HandleFunc("POST /api/associa", func(w http.ResponseWriter, r *http.Request) { scrivi(w, true, a.associa(r)) })
 	m.HandleFunc("POST /api/pagamento", func(w http.ResponseWriter, r *http.Request) { scrivi(w, true, a.blocco(r, "movimenti")) })
 	m.HandleFunc("POST /api/clienti", func(w http.ResponseWriter, r *http.Request) { scrivi(w, true, a.blocco(r, "clienti")) })
@@ -126,7 +136,16 @@ func (a *App) rotte() http.Handler {
 	m.HandleFunc("POST /api/protocolli", func(w http.ResponseWriter, r *http.Request) { scrivi(w, true, a.assegnaProtocolli(r)) })
 	m.HandleFunc("POST /api/numerazione", func(w http.ResponseWriter, r *http.Request) { scrivi(w, true, a.numerazione(r)) })
 	m.HandleFunc("POST /api/esci", func(w http.ResponseWriter, r *http.Request) {
-		scrivi(w, true, nil)
+		// La copia si fa prima di rispondere: solo dopo si può staccare la chiavetta.
+		esito := map[string]string{}
+		if a.daCopiare() {
+			if err := a.eseguiCopia(); err != nil {
+				esito["errore_copia"] = err.Error()
+			} else {
+				esito["copia"] = "ok"
+			}
+		}
+		scrivi(w, esito, nil)
 		select {
 		case a.esci <- struct{}{}:
 		default:
@@ -144,7 +163,8 @@ func (a *App) rotte() http.Handler {
 	})
 	m.HandleFunc("DELETE /api/dati/{tab}/{id}", func(w http.ResponseWriter, r *http.Request) { scrivi(w, true, a.elimina(r)) })
 	a.rotteStudio(m)
-	return protetto(a.conAccesso(m))
+	a.rotteCopia(m)
+	return protetto(a.conAccesso(a.contaModifiche(m)))
 }
 
 func (a *App) salva(r *http.Request, id int64) (any, error) {

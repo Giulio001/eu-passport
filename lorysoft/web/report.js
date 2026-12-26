@@ -37,7 +37,7 @@ pagine.report = function () {
 function reportCliente(c, a, p, nel) {
   const s = di('sanitarie', c.id), m = di('movimenti', c.id), x = ctx(c), r = C.riepilogo(a, s, m, di('cespiti', c.id), x);
   const inc = y => C.somma(s.filter(v => nel(v.incassata, y)), v => v.esente + v.imponibile) + C.somma(m.filter(v => nel(v.data, y) && entrataAttivita(v)), v => v.importo - v.iva);
-  const cos = y => C.somma(m.filter(v => nel(v.data, y) && costoAttivita(v)), v => v.importo - v.iva), entrate = inc(a), costi = cos(a), nonDed = costi - r.costi;
+  const cos = y => C.somma(m.filter(v => nel(v.data, y) && costoAttivita(v)), v => v.importo - v.iva), entrate = inc(a), costi = cos(a), nonDed = C.somma(Object.values(r.voci), v => v.speso - v.deducibile);
   const aperte = s.filter(v => !v.incassata), daInc = C.somma(aperte, v => v.esente + v.imponibile + v.iva + v.bollo) + C.somma(di('fatture', c.id).filter(f => f.verso === 'emessa'), residuo), daPag = C.somma(di('fatture', c.id).filter(f => f.verso === 'ricevuta'), residuo);
   if (!entrate && !costi && !r.ammortamenti) return blocco('Ancora nessun dato', `<p>Per ${esc(c.nome)} non ci sono incassi o pagamenti nel ${a}. Registrali in Contabilità.</p>${bt('apriConti', 'Apri contabilità', c.id, 'primo')}`);
   const mesiE = perMese(s.filter(v => nel(v.incassata, a)), 'incassata', v => v.esente + v.imponibile).map((v, i) => v + perMese(m.filter(v => nel(v.data, a) && entrataAttivita(v)), 'data', v => v.importo - v.iva)[i]);

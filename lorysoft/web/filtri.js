@@ -57,7 +57,7 @@ function filtraTabella(tab, st, senzaCerca) {
   applica(); return applica;
 }
 function filtriPagina() {
-  if (['oggi', 'impostazioni', 'report', 'cliente'].includes(vista.p) || vista.p === 'contabilita' && ['riepilogo', 'bilancio', 'imposte', 'chiusura'].includes(vista.s)) return;
+  if (['oggi', 'impostazioni', 'report', 'cliente'].includes(vista.p) || vista.p === 'contabilita' && ['riepilogo', 'bilancio', 'imposte', 'chiusura', 'paghe'].includes(vista.s)) return;
   const dove = [vista.p, ...(vista.p === 'contabilita' ? [vista.id, vista.s, vista.anno, vista.pd, vista.ct, vista.pk, vista.reg, vista.per] : [])].join('|'); if (statoFiltri.dove !== dove) statoFiltri = { dove, t: {} };
   document.querySelectorAll('#pagina .tab > table').forEach(t => { const k = [...t.tHead.rows[0].cells].map(x => x.textContent).join('|'); if (!NO_FILTRI.test(k)) filtraTabella(t, statoFiltri.t[k] ??= {}, !!t.closest('section')?.querySelector('input[type=search]')); });
 }

@@ -1,7 +1,7 @@
 // Partita doppia: le scritture si ricavano dai dati già registrati; a mano restano assestamenti, paghe e imposte.
 // Importi in centesimi con segno: positivo = dare, negativo = avere. Ogni scrittura somma a zero.
 const Partita = (() => {
-  const C = typeof module !== 'undefined' ? require('./calcoli.js') : Calcoli;
+  const C = typeof module !== 'undefined' ? require('./calcoli.js') : Calcoli, Pg = typeof module !== 'undefined' ? require('./paghe.js') : Paghe;
   // Voci degli schemi di bilancio (forma abbreviata). segno -1: voci che nascono in avere.
   const ATTIVO = { 'A.A': 'A) Crediti verso soci per versamenti ancora dovuti', 'A.B1': 'B.I Immobilizzazioni immateriali', 'A.B2': 'B.II Immobilizzazioni materiali', 'A.B3': 'B.III Immobilizzazioni finanziarie', 'A.C1': 'C.I Rimanenze', 'A.C2': 'C.II Crediti', 'A.C3': 'C.III Attività finanziarie non immobilizzate', 'A.C4': 'C.IV Disponibilità liquide', 'A.D': 'D) Ratei e risconti attivi' };
   const PASSIVO = { 'P.A1': 'A.I Capitale', 'P.A4': 'A.IV Riserva legale', 'P.A6': 'A.VI Altre riserve e conto del titolare', 'P.A8': 'A.VIII Utili (perdite) portati a nuovo', 'P.A9': 'A.IX Utile (perdita) dell’esercizio', 'P.B': 'B) Fondi per rischi e oneri', 'P.C': 'C) Trattamento di fine rapporto', 'P.D': 'D) Debiti', 'P.E': 'E) Ratei e risconti passivi' };
@@ -58,6 +58,9 @@ const Partita = (() => {
     }
     // Se gli stipendi sono registrati con una scrittura, il pagamento chiude il debito e non è un secondo costo.
     const paghe = d.scritture.some(s => s.righe.includes('"p.dipendenti"') || s.righe.includes('"p.inps"'));
+    // I mesi inseriti in Stipendi creano le scritture; i pagamenti chiudono quei debiti, il resto è un costo del giorno.
+    const mesi = (d.paghe || []).filter(r => r.k.slice(0, 4) >= d.inizio), abb = mesi.length && !paghe ? Pg.abbina(mesi, d.movimenti).quote : null;
+    for (const r of mesi) for (const [t, v] of Pg.scritture(r)) add(Pg.fineMese(r.k), `${t}, ${r.k.slice(5)}/${r.k.slice(0, 4)}`, 'stipendi', v, { paga: r.k });
     const per = new Map(d.fatture.map(f => [f.id, f])), pagato = {}, usata = {};
     for (const m of [...d.movimenti].sort((a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : a.id - b.id)) {
       const f = per.get(m.fattura_id), e = m.verso === 'entrata', s = e ? 1 : -1, denaro = liquidita(m), rif = { movimento: m.id };
@@ -65,6 +68,8 @@ const Partita = (() => {
         pagato[f.id] = (pagato[f.id] || 0) + m.importo; const fin = f.totale ? C.tondo(f.ritenuta * pagato[f.id] / f.totale) : 0, rit = fin - (usata[f.id] || 0); usata[f.id] = fin;
         add(m.data, m.descrizione, e ? 'incasso' : 'pagamento', [[denaro, s * (m.importo - rit)], [e ? 'p.rit_subite' : 'p.erario_rit', s * rit], [e ? 'p.clienti' : 'p.fornitori', -s * m.importo]], rif); continue;
       }
+      const q = abb?.get(m.id);
+      if (q) { add(m.data, m.descrizione, 'pagamento', [[denaro, -m.importo], [q.conto, q.chiuso], ['personale', q.avanza]], rif); continue; }
       const netto = m.importo - m.iva, k = !e && m.categoria === 'personale' ? (!paghe ? 'personale' : m.conto || 'p.dipendenti') : m.conto || (e ? (m.categoria === d.personali ? 'p.sospesi' : /prestazion|vendit/i.test(m.categoria) ? 'r.ricavi' : 'r.altri') : contoDi(m.categoria));
       add(m.data, m.descrizione, e ? 'incasso' : 'pagamento', [[denaro, s * m.importo], [e ? 'p.iva_debito' : 'p.iva_credito', -s * m.iva], [k, -s * netto]], { ...rif, sospeso: k === 'p.sospesi' });
     }
@@ -88,7 +93,7 @@ const Partita = (() => {
       if (s.storno) add(`${+s.data.slice(0, 4) + 1}-01-01`, `Storno: ${s.descrizione}`, 'storno', r.map(([k, n]) => [k, -n]), { scrittura: s.id });
     }
     for (const [a, v] of Object.entries(d.chiusure)) if (a >= d.inizio && a <= fine) out.push(...v);
-    const ord = { apertura: 0, storno: 1 }, ult = { ammortamento: 1, manuale: 0, iva: 2 };
+    const ord = { apertura: 0, storno: 1 }, ult = { ammortamento: 1, manuale: 0, stipendi: 0, iva: 2 };
     const chiave = x => x.data + (ord[x.tipo] ?? 5) + (ult[x.tipo] ?? 0);
     out.sort((x, y) => { const a = chiave(x), b = chiave(y); return a < b ? -1 : a > b ? 1 : 0; });
     const n = {}; return out.map(x => { const a = x.data.slice(0, 4); return { ...x, n: n[a] = (n[a] || 0) + 1 }; });

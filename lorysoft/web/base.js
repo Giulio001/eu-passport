@@ -54,7 +54,7 @@ function campo(c, v) {
     x = `<select ${com}>${opt.map(([a, b]) => `<option value="${esc(a)}" ${String(a) === String(val) ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select>`;
   } else if (c.t === 'area') x = `<textarea ${com} rows="${c.righe || 3}">${esc(val)}</textarea>`;
   else x = `<input ${com} type="${c.t === 'date' ? 'date' : c.t === 'password' ? 'password' : 'text'}" ${c.t === 'date' ? 'min="1900-01-01" max="2199-12-31"' : ''} ${c.t === 'euro' || c.t === 'num' ? 'inputmode="decimal"' : ''} value="${esc(val)}" autocomplete="off">`;
-  return `<div data-campo="${c.k}" ${c.largo || c.t === 'area' ? 'class="largo"' : ''}><label for="${id}">${esc(c.l)}${c.req ? '' : c.t === 'select' ? '' : ' <span class="tenue" style="font-weight:400">(facoltativo)</span>'}</label>${x}${aiuto}<small data-nota></small></div>`;
+  return `<div data-campo="${c.k}" ${c.largo || c.t === 'area' ? 'class="largo"' : ''}><label for="${id}">${esc(c.l)}${c.req || c.muto ? '' : c.t === 'select' ? '' : ' <span class="tenue" style="font-weight:400">(facoltativo)</span>'}</label>${x}${aiuto}<small data-nota></small></div>`;
 }
 function leggiCampi(f, campi) {
   const o = {};
@@ -79,7 +79,7 @@ function modulo({ titolo, intro, campi, valori = {}, bottone = 'Salva', salva, e
   const agg = k => { const v = grezzi(); for (const c of campi) if (c.se) $(`[data-campo="${c.k}"]`, form).hidden = !c.se(v); cambia?.(v, nota, form, k); };
   // Negli elenchi lunghi si scrive per cercare.
   form.querySelectorAll('select').forEach(s => { if (s.options.length > 10) cercabile(s, Fisco.cercaVoci); });
-  form.addEventListener('input', e => agg(e.target.name)); agg();
+  form.addEventListener('input', e => { err.hidden = true; agg(e.target.name); }); agg();
   form.addEventListener('submit', async e => {
     e.preventDefault(); err.hidden = true; const b = $('.primo', form);
     for (const c of campi) if (c.req && !$(`[data-campo="${c.k}"]`, form).hidden && !form.elements[c.k].value.trim()) { (form.elements[c.k].hidden ? form.elements[c.k].nextElementSibling : form.elements[c.k]).focus(); return ko(form.elements[c.k].validity.badInput ? `${c.l}: data non valida` : `Compila il campo "${c.l}".`); }

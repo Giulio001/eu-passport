@@ -117,6 +117,14 @@ func (a *App) parametro(r *http.Request) error {
 	if len(in.Anno) != 4 || in.Chiave == "" {
 		return errUtente{errors.New("dato non valido")}
 	}
+	// Un mese di stipendi crea scritture: in un esercizio chiuso non si tocca.
+	if strings.HasPrefix(in.Chiave, "paga-") {
+		if si, err := a.chiuso(in.ClienteID, in.Anno); err != nil {
+			return err
+		} else if si {
+			return errUtente{errors.New("l'esercizio " + in.Anno + " è chiuso: riaprilo per modificarlo")}
+		}
+	}
 	var err error
 	if in.Valore == "" {
 		_, err = a.db.Exec("DELETE FROM parametri WHERE cliente_id=? AND anno=? AND chiave=?", in.ClienteID, in.Anno, in.Chiave)

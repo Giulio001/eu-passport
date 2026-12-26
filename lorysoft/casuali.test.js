@@ -3,8 +3,8 @@ const { test } = require('node:test'), a = require('node:assert/strict'), fs = r
 const elem = () => new Proxy(function () {}, { get: (t, k) => k === Symbol.toPrimitive ? () => '' : k === 'open' ? false : elem(), set: () => true, apply: () => elem() });
 function programma() {
   const x = vm.createContext({ console, Intl, Date, Math, JSON, CSS: { escape: s => s }, document: { querySelector: elem, addEventListener() {}, createElement: elem, activeElement: null, body: elem() }, addEventListener() {}, setTimeout() {}, setInterval() {}, scrollTo() {}, performance, URL, Blob, FormData });
-  for (const f of ['base', 'fisco', 'calcoli', 'tasse', 'app', 'report', 'esporta', 'correggi', 'partita', 'doppia', 'banca', 'lavoro', 'aiuto', 'protocolli', 'banche', 'nomi', 'filtri', 'imposte', 'mese']) vm.runInContext(fs.readFileSync(`${__dirname}/web/${f}.js`, 'utf8'), x, { filename: f });
-  vm.runInContext(`globalThis.G = { P, F, C, conti, calcolaStima, vociMese, vociAnno, inRitardo, improntaMese, Tasse, giornaleDi, nuoviNumeri, esameNumeri, lipe, fogli, contiDi, bancaPredef, movGiro, contestoBanca, Banca, accetta: k => { vista.id = k; }, anticipabile, mese, residuo, dovuto, calcolaLiquidazione, dividiPagamento, associate, conti, partiteDi: partite, schedaDi(c, k) { vista.pk = k; const h = conti.partite(c, '2025'); vista.pk = ''; return h; }, buchi, controlli, trova, async metti(d) { D = d; api = async () => d; await carica(); } }`, x); return x.G;
+  for (const f of ['base', 'fisco', 'calcoli', 'tasse', 'paghe', 'app', 'report', 'esporta', 'correggi', 'partita', 'doppia', 'banca', 'lavoro', 'aiuto', 'protocolli', 'banche', 'nomi', 'filtri', 'imposte', 'mese', 'stipendi', 'copia']) vm.runInContext(fs.readFileSync(`${__dirname}/web/${f}.js`, 'utf8'), x, { filename: f });
+  vm.runInContext(`globalThis.G = { S, pagheDi, abbinaPaghe, f24Paghe, costoPaghe, propostaF24, P, F, C, conti, calcolaStima, vociMese, vociAnno, inRitardo, improntaMese, Tasse, giornaleDi, nuoviNumeri, esameNumeri, lipe, fogli, contiDi, bancaPredef, movGiro, contestoBanca, Banca, accetta: k => { vista.id = k; }, anticipabile, mese, residuo, dovuto, calcolaLiquidazione, dividiPagamento, associate, conti, partiteDi: partite, schedaDi(c, k) { vista.pk = k; const h = conti.partite(c, '2025'); vista.pk = ''; return h; }, buchi, controlli, trova, async metti(d) { D = d; api = async () => d; await carica(); } }`, x); return x.G;
 }
 
 // Generatore ripetibile: lo stesso seme dà sempre gli stessi dati.
@@ -129,5 +129,29 @@ test('imposte e chiusura su 300 archivi casuali', async () => {
       for (const v of [...G.vociAnno(c, anno), ...G.vociMese(c, anno, '03'), ...G.vociMese(c, anno, '12')]) a.equal(typeof v.ok, 'boolean', `${dove} ${v.k}`);
     }
     for (const v of G.inRitardo(c)) { const r = G.Tasse.ravvedimento({ k: v.k, importo: v.importo, scadenza: v.scadenza, pagamento: '2027-12-30' }); a.ok(v.importo > 0 && (r.vecchio || r.totale > v.importo), dove); }
+  }
+});
+
+test('stipendi su 300 archivi casuali', async () => {
+  const G = programma();
+  for (let seme = 1; seme <= 300; seme++) {
+    const { d, r, tra, giorno } = archivio(seme, G), dove = 'seme ' + seme, c = d.clienti[0], som = (v, f) => v.reduce((t, x) => t + f(x), 0); d.movimenti = d.movimenti.filter(m => m.categoria !== 'personale'); if (seme % 5) c.sostituto = 1;
+    let lav = 0, tfr = 0, tfrFondo = 0, liq = 0, pagato = 0; const id = () => d.movimenti.length + 1, mov = (data, importo, conto) => { d.movimenti.push({ id: id(), cliente_id: 1, fattura_id: null, verso: 'uscita', data, metodo: 'Bonifico', descrizione: 'paga', categoria: 'personale', importo, iva: 0, conto, deducibile: null, banca: 0 }); if (data < '2027') pagato += importo; };
+    for (let m = 1; m <= 12; m++) {
+      if (r() < .25) continue; const lordo = tra(50000, 900000), t = tra(0, 50000), x = { lordo, ctd: Math.floor(lordo * .09), irpef: tra(0, Math.floor(lordo * .3)), cta: tra(0, 200000), tfr: t, dopo: r() < .3 };
+      if (r() < .3) Object.assign(x, { bonus: tra(0, 10000), rimb: tra(0, 5000), tratt: tra(0, 20000), fondo: tra(0, t), liq: r() < .3 ? tra(0, 300000) : 0 }); x.netto = r() < .5 ? null : G.S.atteso({ ...x, k: '2026-01' }) + tra(-500, 500);
+      const k = `2026-${String(m).padStart(2, '0')}`; a.equal(G.S.errore({ ...x, k }), '', dove); d.parametri.push({ id: m, cliente_id: 1, anno: '2026', chiave: 'paga-' + k.slice(5), valore: JSON.stringify(x) });
+      const y = G.S.calcola({ ...x, k }); lav += y.lavoro; tfr += t; tfrFondo += t - y.fondo; liq += y.liq; for (const [, v] of G.S.scritture({ ...x, k })) a.equal(som(v, q => q[1]), 0, dove);
+      if (r() < .7) for (const q of G.S.debiti({ ...x, k })) mov(q.entro || G.S.fineMese(k), q.segno * q.n, q.conto);
+    }
+    await G.metti(d); G.accetta(1); const mesi = G.pagheDi(c); if (!mesi.length) continue; const q = G.abbinaPaghe(c), g = G.giornaleDi(c), s = G.P.saldi(g, '2027');
+    for (const x of q.quote.values()) a.equal(x.avanza, 0, dove + ': un pagamento esatto deve chiudere il suo debito');
+    for (const x of g) a.equal(som(x.righe, v => v[1]), 0, dove);
+    for (const k of ['p.dipendenti', 'p.inps', 'p.vari']) a.equal(0 - (s[k] || 0), som(q.debiti.filter(x => x.conto === k), x => x.resta), `${dove} ${k}`);
+    a.equal(G.S.costo('2026', mesi, d.movimenti, false).speso, lav + tfr, dove); a.equal(G.S.costo('2026', mesi, d.movimenti, true).speso, pagato - liq + tfrFondo, dove);
+    // Il costo in contabilità coincide con quello per competenza.
+    const e = G.P.saldi(g.filter(x => x.data < '2027' && (x.paga || x.righe.some(q => /^p\.(dipendenti|inps|erario_rit|vari)$/.test(q[0])) && x.tipo === 'pagamento')), '2026'); a.equal((e.personale || 0) + (e['c.sociali'] || 0) + (e['c.tfr'] || 0), lav + tfr, dove);
+    for (const h of [G.conti.paghe(c, '2026'), G.conti.riepilogo(c, '2026'), G.conti.chiusura(c, '2026'), G.conti.imposte(c, '2026')]) a.ok(!/NaN|undefined|\[object|Infinity/.test(h), dove + ': testo non valido');
+    for (const f of G.fogli.paghe(c, '2026').slice(1)) a.equal(f.length, 14); G.propostaF24(c); G.inRitardo(c);
   }
 });

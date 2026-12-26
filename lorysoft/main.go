@@ -86,6 +86,9 @@ func avvia(dir string, browser bool) error {
 	if err := a.copiaGiornaliera(); err != nil {
 		log.Print("copia giornaliera: ", err)
 	}
+	stop := make(chan struct{})
+	defer close(stop)
+	go a.copieAutomatiche(stop)
 	s := &http.Server{Handler: a.rotte(), ReadHeaderTimeout: 10 * time.Second}
 	fine := make(chan error, 1)
 	go func() { fine <- s.Serve(l) }()
@@ -99,8 +102,8 @@ func avvia(dir string, browser bool) error {
 	case err := <-fine:
 		return err
 	case <-a.esci:
-		ctx, stop := context.WithTimeout(context.Background(), 5*time.Second)
-		defer stop()
+		ctx, basta := context.WithTimeout(context.Background(), 5*time.Second)
+		defer basta()
 		return s.Shutdown(ctx)
 	}
 }

@@ -8,13 +8,13 @@ const costoVoce = v => v.startsWith('E.') && !/^E\.(A|C15|C16)/.test(v), nomeVoc
 const chiusi = c => D.chiusure.filter(x => x.cliente_id === c.id).map(x => x.anno).sort();
 function annoInizio(c) {
   const p = D.parametri.find(x => x.cliente_id === c.id && x.chiave === 'pd_inizio')?.valore; if (p) return p;
-  return [...di('fatture', c.id).map(f => f.registrata), ...di('movimenti', c.id).map(m => m.data), ...di('sanitarie', c.id).map(s => s.data), ...di('scritture', c.id).map(s => s.data)].map(d => d.slice(0, 4)).sort()[0] || oggi().slice(0, 4);
+  return [...di('fatture', c.id).map(f => f.registrata), ...di('movimenti', c.id).map(m => m.data), ...di('sanitarie', c.id).map(s => s.data), ...di('scritture', c.id).map(s => s.data), ...pagheDi(c).map(r => r.k)].map(d => d.slice(0, 4)).sort()[0] || oggi().slice(0, 4);
 }
 // Il calcolo si ripete solo quando cambiano i dati.
 let memoria = { dati: null, v: {} };
 function datiPartita(c, senzaChiusure) {
   const inizio = annoInizio(c);
-  return { inizio, oggi: oggi(), fatture: di('fatture', c.id), movimenti: di('movimenti', c.id), sanitarie: di('sanitarie', c.id), cespiti: di('cespiti', c.id), scritture: di('scritture', c.id), personali: F.PERSONALI,
+  return { inizio, oggi: oggi(), fatture: di('fatture', c.id), movimenti: di('movimenti', c.id), sanitarie: di('sanitarie', c.id), cespiti: di('cespiti', c.id), scritture: di('scritture', c.id), paghe: pagheDi(c), personali: F.PERSONALI,
     chiusure: senzaChiusure ? {} : Object.fromEntries(D.chiusure.filter(x => x.cliente_id === c.id).map(x => [x.anno, JSON.parse(x.giornale)])),
     acquisto: f => ({ dovuto: dovuto(f), ivaDebito: C.INTEGRAZIONE.test(f.tipo) ? f.iva : 0, ivaCredito: ivaDetraibile(f), pesi: associate(f).map(x => ({ conto: P.contoDi(x.natura), peso: x.r.importo * (1 + x.r.aliquota / 100 * (1 - F.IVA[x.codice].d / 100)) })) }),
     vendita: f => { const s = C.somma((X.aliquote.get(f.id) || []).filter(q => q.esigibilita === 'S'), q => q.imposta); return { dovuto: dovuto(f), ivaDebito: f.iva - s }; },
@@ -65,7 +65,7 @@ conti.doppia = function (c, a) {
   const q = (vista.gq || '').toLowerCase(), pg = campoPeriodo('gp', anno.map(x => x.data)), vis = !q && !pg.attivo ? anno : anno.filter(x => pg.dentro(x.data) && (x.descr + ' ' + x.righe.map(r => nomeConto(r[0]) + ' ' + perCampo(Math.abs(r[1]))).join(' ')).toLowerCase().includes(q)), MAX = 150, parte = vista.gtutto ? vis : vis.slice(0, MAX);
   const righe = parte.flatMap(x => x.righe.map(([k, n], i) => `<tr ${i < x.righe.length - 1 ? 'class="segue"' : ''}><td class="data">${i ? '' : `<b>${x.n}</b>`}</td><td class="data">${i ? '' : dt(x.data)}</td><td>${n < 0 ? '<span class="rientro"></span>' : ''}${bt('mastro', nomeConto(k), k, 'link leggero')}${i ? '' : `<br><small>${esc(x.descr)}</small>`}</td><td class="num">${n > 0 ? euro(n) : ''}</td><td class="num">${n < 0 ? euro(-n) : ''}</td><td class="fine">${i || !x.scrittura || x.tipo === 'storno' || chiusa ? '' : bt(x.tipo === 'apertura' ? 'saldiIniziali' : 'scrittura', 'Modifica', x.tipo === 'apertura' ? c.id : x.scrittura, 'piccolo')}</td></tr>`));
   const tot = C.somma(vis, x => C.somma(x.righe.filter(r => r[1] > 0), r => r[1])); if (righe.length) righe.push(`<tr class="tot"><td></td><td></td><td>Totale</td><td class="num">${euro(tot)}</td><td class="num">${euro(tot)}</td><td></td></tr>`);
-  return intro + filtro.replace(/<\/div>$/, () => pg.html + (q || pg.attivo ? bt('togliFiltri', 'Togli filtri', 'gq gp', 'piccolo') : '') + '</div>') + blocco(`Libro giornale ${a}`, testaPag + '<p class="tenue">Fatture, incassi, pagamenti, IVA e ammortamenti si registrano da soli. A mano aggiungi solo il resto, per esempio stipendi e assestamenti.</p>' + tabella(['N.', 'Data', 'Conto', '>Dare', '>Avere', ''], righe, q || pg.attivo ? 'Nessuna scrittura corrisponde ai filtri.' : `Nessuna scrittura nel ${a}.`) + (vis.length > parte.length ? `<p class="tenue" style="margin-top:12px">Mostrate le prime ${MAX} scritture su ${vis.length}; il totale le comprende tutte. ${bt('giornaleTutto', 'Mostra tutte')} Prima di stampare mostra tutte.</p>` : ''), stampa + nuova);
+  return intro + filtro.replace(/<\/div>$/, () => pg.html + (q || pg.attivo ? bt('togliFiltri', 'Togli filtri', 'gq gp', 'piccolo') : '') + '</div>') + blocco(`Libro giornale ${a}`, testaPag + '<p class="tenue">Fatture, incassi, pagamenti, IVA e ammortamenti si registrano da soli. Gli stipendi arrivano dalla scheda Stipendi. A mano aggiungi solo il resto, per esempio gli assestamenti.</p>' + tabella(['N.', 'Data', 'Conto', '>Dare', '>Avere', ''], righe, q || pg.attivo ? 'Nessuna scrittura corrisponde ai filtri.' : `Nessuna scrittura nel ${a}.`) + (vis.length > parte.length ? `<p class="tenue" style="margin-top:12px">Mostrate le prime ${MAX} scritture su ${vis.length}; il totale le comprende tutte. ${bt('giornaleTutto', 'Mostra tutte')} Prima di stampare mostra tutte.</p>` : ''), stampa + nuova);
 };
 
 const OLTRE = { 'A.C2': 'oltre-crediti', 'P.D': 'oltre-debiti' };
@@ -86,7 +86,7 @@ conti.bilancio = function (c, a) {
 
 // Modelli delle scritture più comuni: conti già scelti, importi da scrivere.
 const MODELLI = {
-  stipendi: { n: 'Stipendi e contributi del mese', r: [['personale', 1], ['c.sociali', 1], ['p.dipendenti', -1], ['p.inps', -1], ['p.erario_rit', -1]], aiuto: 'In dare lo stipendio lordo e i contributi a carico dell’azienda. In avere il netto ai dipendenti, i contributi totali e le ritenute.' },
+  stipendi: { n: 'Stipendi e contributi del mese', r: [['personale', 1], ['c.sociali', 1], ['p.dipendenti', -1], ['p.inps', -1], ['p.erario_rit', -1]], aiuto: 'È più facile dalla scheda Stipendi: usa questa scrittura solo se il mese non è inserito lì. In dare lo stipendio lordo e i contributi a carico dell’azienda. In avere il netto ai dipendenti, i contributi totali e le ritenute.' },
   tfr: { n: 'TFR maturato nell’anno', r: [['c.tfr', 1], ['p.tfr', -1]], fine: 1 },
   prelievo: { n: 'Prelievo di contanti dalla banca', r: [['p.cassa', 1], ['p.banca', -1]] }, versa: { n: 'Versamento di contanti in banca', r: [['p.banca', 1], ['p.cassa', -1]] },
   rimanenze: { n: 'Rimanenze finali', r: [['p.rimanenze', 1], ['c.rimanenze', -1]], fine: 1, storno: 1 },

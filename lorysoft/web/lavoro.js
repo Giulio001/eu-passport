@@ -99,13 +99,13 @@ function formBanca(c, dati, nome, banca) {
 // ---------- F24 ----------
 const TRIBUTI = {
   rit: ['Ritenute di professionisti e fornitori (1040)', 'imposte', 'p.erario_rit'], iva: ['IVA', 'imposte', 'p.erario_iva'], imp: ['IRPEF, IRES, IRAP e addizionali', 'imposte', 'p.erario_imp'],
-  dip: ['Ritenute sugli stipendi (1001 e simili)', 'personale', 'p.erario_rit'], inps: ['Contributi dei dipendenti', 'personale', 'p.inps'], tit: ['Contributi del titolare (INPS)', 'contributi', ''],
+  dip: ['Ritenute sugli stipendi (1001 e simili)', 'personale', 'p.erario_rit'], inps: ['Contributi dei dipendenti', 'personale', 'p.inps'], inail: ['INAIL', 'personale', 'c.sociali'], tit: ['Contributi del titolare (INPS)', 'contributi', ''],
   imu: ['IMU', 'imu', ''], cam: ['Diritto camerale e altri tributi', 'tributi', ''], sanz: ['Sanzioni e interessi', 'sanzioni', ''],
-  civa: ['Credito IVA usato in compensazione', 'imposte', 'p.erario_iva', -1], cimp: ['Altri crediti d’imposta in compensazione', 'imposte', 'p.erario_imp', -1]
+  cdip: ['Bonus in busta usati in compensazione (1701 e simili)', 'personale', 'p.erario_rit', -1], civa: ['Credito IVA usato in compensazione', 'imposte', 'p.erario_iva', -1], cimp: ['Altri crediti d’imposta in compensazione', 'imposte', 'p.erario_imp', -1]
 };
 // Ritenute e IVA in scadenza attorno a oggi e non ancora segnate come versate.
 function propostaF24(c) {
-  const da = fra(-20), al = fra(25), v = [], anno = +oggi().slice(0, 4), vicino = d => d >= da && d <= al;
+  const da = fra(-20), al = fra(25), v = [], anno = +oggi().slice(0, 4), vicino = d => d >= da && d <= al; for (const f of f24Paghe(c)) if (vicino(f.entro)) v.push(...righeF24Paghe(f));
   for (const a of [String(anno - 1), String(anno)]) {
     const g = {}; for (const r of C.ritenute(a, di('fatture', c.id), di('movimenti', c.id))) g[r.periodo] = (g[r.periodo] || 0) + r.ritenuta;
     for (const [m, n] of Object.entries(g)) if (n > 0 && vicino(C.versamento(m)) && !daSegnare(c.id, a, 'ritenute-' + m.slice(5))) v.push({ k: 'rit', n, nota: `${MESI[+m.slice(5) - 1]} ${m.slice(0, 4)}, entro il ${dt(C.versamento(m))}`, entro: C.versamento(m), segna: [a, 'ritenute-' + m.slice(5)] });
@@ -113,13 +113,13 @@ function propostaF24(c) {
   }
   return v;
 }
-function formF24(c) {
-  const v = propostaF24(c), primo = v.map(x => x.entro).filter(d => d >= oggi()).sort()[0]; if (!v.length) v.push({ k: '', n: 0 });
-  const w = apriFinestra(`<form novalidate>${titoloInfo('Registra F24', 'f24')}<p>${esc(c.nome)}. Una riga per ogni tributo, come sul modello. ${v[0].segna ? 'Ho già inserito ritenute e IVA in scadenza: togli ciò che non è in questo F24.' : 'I crediti usati in compensazione si sottraggono da soli.'}</p><div class="campi">${campo({ k: 'data', l: 'Data del pagamento', t: 'date', req: true }, primo || oggi())}${campo({ k: 'metodo', l: 'Pagato con', t: 'select', opt: METODI }, 'Addebito diretto')}${campoBanca(c, 'banca').map(x => campo(x, 0)).join('')}</div><div id="fr" style="margin-top:16px"></div><button type="button" class="piccolo" id="piu" style="margin-top:10px">Aggiungi tributo</button><div class="errore" role="alert" hidden></div><div class="piede"><button type="button" data-chiudi>Annulla</button><button class="primo">Salva</button></div></form>`);
+function formF24(c, pronte) {
+  const v = pronte || propostaF24(c), primo = v.map(x => x.entro).filter(d => d >= oggi()).sort()[0]; if (!v.length) v.push({ k: '', n: 0 });
+  const w = apriFinestra(`<form novalidate>${titoloInfo('Registra F24', 'f24')}<p>${esc(c.nome)}. Una riga per ogni tributo, come sul modello. ${v[0].nota ? 'Ho già inserito i tributi in scadenza: confrontali con l’F24 e togli ciò che non c’è.' : 'I crediti usati in compensazione si sottraggono da soli.'}</p><div class="campi">${campo({ k: 'data', l: 'Data del pagamento', t: 'date', req: true }, primo || oggi())}${campo({ k: 'metodo', l: 'Pagato con', t: 'select', opt: METODI }, 'Addebito diretto')}${campoBanca(c, 'banca').map(x => campo(x, 0)).join('')}</div><div id="fr" style="margin-top:16px"></div><button type="button" class="piccolo" id="piu" style="margin-top:10px">Aggiungi tributo</button><div class="errore" role="alert" hidden></div><div class="piede"><button type="button" data-chiudi>Annulla</button><button class="primo">Salva</button></div></form>`);
   const form = $('form', w), ko = t => { const e = $('.errore', w); e.textContent = t; e.hidden = !t; }, segno = x => TRIBUTI[x.k]?.[3] || 1, tot = () => { $('#ftot', w).textContent = euro(C.somma(v, x => segno(x) * (x.n || 0))); };
   const dis = () => { $('#fr', w).innerHTML = tabella(['Tributo', '>Importo', ''], [...v.map((x, i) => `<tr><td><select data-i="${i}" data-q="k" aria-label="Tributo, riga ${i + 1}"><option value="">Scegli…</option>${Object.entries(TRIBUTI).map(([k, t]) => `<option value="${k}" ${k === x.k ? 'selected' : ''}>${esc(t[0])}</option>`).join('')}</select>${x.nota ? `<br><small>${esc(x.nota)}</small>` : ''}</td><td class="num"><input data-i="${i}" data-q="n" inputmode="decimal" autocomplete="off" aria-label="Importo, riga ${i + 1}" value="${x.n ? perCampo(x.n) : ''}" style="width:130px;text-align:right"></td><td class="fine"><button type="button" class="piccolo pericolo" data-via="${i}" aria-label="Togli riga ${i + 1}">Togli</button></td></tr>`), '<tr class="tot"><td>Saldo dell’F24</td><td class="num" id="ftot"></td><td></td></tr>']); tot(); };
   dis(); $('#piu', w).onclick = () => { v.push({ k: '', n: 0 }); dis(); $(`[data-i="${v.length - 1}"]`, w).focus(); };
-  form.addEventListener('input', e => { const { i, q } = e.target.dataset; if (i == null) return; ko(''); if (q === 'k') { v[i].k = e.target.value; delete v[i].segna; } else v[i].n = C.euroInCent(e.target.value); tot(); });
+  form.addEventListener('input', e => { const { i, q } = e.target.dataset; if (i == null) return; ko(''); if (q === 'k') { v[i].k = e.target.value; delete v[i].segna; delete v[i].nota; } else v[i].n = C.euroInCent(e.target.value); tot(); });
   $('#fr', w).addEventListener('click', e => { const b = e.target.closest('[data-via]'); if (b) { v.splice(+b.dataset.via, 1); dis(); } });
   form.addEventListener('submit', async e => {
     e.preventDefault(); ko(''); const b = $('.primo', form), d = form.elements.data.value;

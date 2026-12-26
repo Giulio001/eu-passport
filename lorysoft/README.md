@@ -26,6 +26,7 @@ Per chiudere usa **Chiudi programma**: chiudere la scheda del browser non basta.
 - **F24**: **Prima nota → Registra F24** divide il pagamento tra i tributi e propone ritenute e IVA in scadenza.
 - **Saldi**: quanto resta da pagare a ogni fornitore e da incassare da ogni cliente, con la scheda dei movimenti.
 - **Registri e liquidazione IVA**: per data di registrazione, con incassi senza fattura, acconto di dicembre e credito dell'anno prima. Da verificare prima dell'F24: non considera pro-rata e IVA per cassa.
+- **Stipendi**: scrivi i totali del mese dal riepilogo delle buste paga (lordo, contributi, ritenute, netto, TFR). Il programma controlla che il netto torni, crea le registrazioni, dice quanto pagare ai dipendenti e che cosa mettere nell'F24. La scheda compare se nei dati del cliente c'è “Ha dipendenti…”. Non elabora le buste paga. Per i professionisti il costo conta quando è pagato e il TFR quando matura; per le imprese conta il mese lavorato.
 - **Ritenute**: lette dalle fatture e calcolate alla data del pagamento, con la scadenza dell'F24 e i totali per la Certificazione Unica.
 - **Costi**: dalla natura derivano percentuale deducibile, limite annuo e obbligo di pagamento tracciabile. Le regole sono in `web/fisco.js`, verificate a dicembre 2026; le modifiche di legge si registrano in Impostazioni con l'anno da cui valgono.
 - **Scadenze**: termini ordinari in `scadenze.go`, spostati se cadono di sabato o in un festivo. Le proroghe si registrano in Impostazioni.
@@ -40,7 +41,7 @@ Per chiudere usa **Chiudi programma**: chiudere la scheda del browser non basta.
 - **Stima delle imposte**: in **Contabilità → Imposte** vedi quanto mettere da parte per IRPEF, addizionali, imposta sostitutiva, IRES, IRAP e contributi (ENPAM Quota B, INPS), e quando si paga. Durante l'anno il risultato è proiettato al 31 dicembre. In **Dati per la stima** indichi cassa, altri redditi e acconti versati; **Riporta nelle scadenze** scrive gli importi nelle scadenze dell'anno dopo. È una stima, non la dichiarazione: non considera concordato preventivo, crediti d'imposta e addizionali a scaglioni.
 - **Ravvedimento**: per ritenute, IVA, imposte e IMU in ritardo calcola sanzione ridotta e interessi giorno per giorno e indica i codici dell'F24. Vale per le scadenze dal 1° settembre 2024; non si usa per i contributi. Si apre anche dalle scadenze e dalle ritenute in ritardo.
 - **Chiusura guidata**: in **Contabilità → Chiusura** ogni mese e l'anno hanno un elenco di controlli, in parte automatici e in parte da spuntare. Chiudere un mese non blocca i dati: se dopo cambiano, il mese viene segnalato.
-- **Partita doppia**: in **Contabilità → Partita doppia** le scritture di fatture, incassi, pagamenti, IVA e ammortamenti nascono dai dati già registrati. A mano restano stipendi, assestamenti e imposte, con modelli già pronti. Chi ha già un'attività inserisce prima i **Saldi iniziali**.
+- **Partita doppia**: in **Contabilità → Partita doppia** le scritture di fatture, incassi, pagamenti, IVA e ammortamenti nascono dai dati già registrati. A mano restano assestamenti e imposte, con modelli già pronti. Chi ha già un'attività inserisce prima i **Saldi iniziali**.
 - **Bilancio**: stato patrimoniale e conto economico in forma abbreviata, con l'anno precedente e l'elenco di ciò che manca. Gli importi oltre l'anno si indicano a mano. **Chiudi l'esercizio** conserva giornale e bilancio come sono: le modifiche successive ai dati non li cambiano. Le regole contabili sono in `web/partita.js`.
 
 ## Esportare
@@ -52,6 +53,8 @@ Per chiudere usa **Chiudi programma**: chiudere la scheda del browser non basta.
 Non invia dichiarazioni, F24, fatture o dati alla Tessera Sanitaria. Non sostituisce la conservazione digitale a norma. Non verifica la firma dei `.p7m`. Non prepara la nota integrativa né il file XBRL del bilancio.
 
 ## Dati e sicurezza
+
+**Copia automatica**: in **Impostazioni → Copia automatica → Attiva** scegli una chiavetta, un disco esterno o una cartella di rete. Il programma fa una copia completa al giorno, la aggiorna mentre lavori e quando premi “Chiudi programma”. Tiene le ultime 14 copie e una per ogni mese dell'ultimo anno. Se la cartella non si trova lo segnala in Oggi. Le copie non sono cifrate: conserva la chiavetta in un posto sicuro. Per tornare a una copia usa **Ripristina una copia**.
 
 I dati sono in `%LOCALAPPDATA%\LorySoft`. La password blocca l'accesso al programma ma **non cifra i file**: attiva BitLocker o la crittografia del dispositivo. Ogni giorno viene salvata una copia del solo database, per 14 giorni di utilizzo; la copia completa, documenti inclusi, si scarica da **Impostazioni → Copia di sicurezza** e va tenuta su un altro supporto.
 

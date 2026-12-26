@@ -39,7 +39,7 @@ const fogli = {
   riepilogo(c, a) {
     const r = C.riepilogo(a, di('sanitarie', c.id), di('movimenti', c.id), di('cespiti', c.id), ctx(c));
     return [['Codice conto', 'Voce', 'Speso', 'Deducibile o incassato', 'Da controllare'], ...(c.dentista ? [['', 'Incassi dai pazienti', '', E(r.pazienti), '']] : []), ['', c.dentista ? 'Altre entrate' : 'Entrate', '', E(r.altre), ''],
-      ...Object.entries(r.voci).map(([k, v]) => [codiceConto(k), nomeNatura(k), E(v.speso), E(-v.deducibile), [...v.avvisi].join('; ')]), ['', 'Ammortamenti', '', E(-r.ammortamenti), ''], ['', 'Risultato stimato', '', E(r.risultato), ''],
+      ...Object.entries(r.voci).map(([k, v]) => [codiceConto(k), nomeNatura(k), E(v.speso), E(-v.deducibile), [...v.avvisi, ...(v.nota ? [v.nota] : [])].join('; ')]), ['', 'Ammortamenti', '', E(-r.ammortamenti), ''], ['', 'Risultato stimato', '', E(r.risultato), ''],
       ...Object.entries(r.escluse).map(([k, v]) => [codiceConto(k), nomeNatura(k) + ' (fuori dal risultato)', E(v.uscite), E(v.entrate), ''])];
   },
   clienti: () => [['Tipo', 'Nome', 'Codice fiscale', 'Partita IVA', 'Email', 'Telefono', 'Indirizzo', 'Dichiarazione', 'Regime', 'Liquidazione IVA', 'Archiviato'],
@@ -53,7 +53,7 @@ const nomePeriodo = (c, i) => c.periodo_iva === 'mensile' ? MESI[i] : `${i + 1}Â
 function fogliContabilita(c, a) {
   return [['Riepilogo', fogli.riepilogo(c, a)], ['Fatture', fogli.fatture(c, a)], ['Righe e conti', fogli.righe(c, a)], ['Registro IVA acquisti', fogli.registro(c, a, 'ricevuta')], ['Registro IVA vendite', fogli.registro(c, a, 'emessa')],
     ['Corrispettivi', [['Data', 'Descrizione', 'Imponibile', 'Imposta', 'Totale'], ...corrispettivi(c, a).map(m => [G(m.data), m.descrizione, E(m.importo - m.iva), E(m.iva), E(m.importo)])]],
-    ...(c.periodo_iva && c.regime !== 'forfettario' ? [['Liquidazioni IVA', fogli.liquidazioni(c, a)], ['Prospetto LIPE', fogli.lipe(c, a)]] : []), ['Prima nota', fogli.prima(c, a)], ['Saldi fornitori e clienti', fogli.partite(c)], ['Ritenute', fogli.ritenute(c, a)], ['Stima imposte', fogli.imposte(c, a)], ['Fatture pazienti', fogli.pazienti(c, a)], ['Beni strumentali', fogli.beni(c, a)], ['Libro giornale', fogli.giornale(c, a)], ['Situazione contabile', fogli.verifica(c, a)], ['Bilancio', fogli.bilancio(c, a)]].filter(f => f[1].length > 1);
+    ...(c.periodo_iva && c.regime !== 'forfettario' ? [['Liquidazioni IVA', fogli.liquidazioni(c, a)], ['Prospetto LIPE', fogli.lipe(c, a)]] : []), ['Prima nota', fogli.prima(c, a)], ['Saldi fornitori e clienti', fogli.partite(c)], ['Ritenute', fogli.ritenute(c, a)], ['Stipendi', fogli.paghe(c, a)], ['Stima imposte', fogli.imposte(c, a)], ['Fatture pazienti', fogli.pazienti(c, a)], ['Beni strumentali', fogli.beni(c, a)], ['Libro giornale', fogli.giornale(c, a)], ['Situazione contabile', fogli.verifica(c, a)], ['Bilancio', fogli.bilancio(c, a)]].filter(f => f[1].length > 1);
 }
 function chiediEsporta(id) {
   const c = cl(+id), a = String(vista.anno), v = fogliContabilita(c, a), x = fattureDi(c, a).filter(f => !f.annullata).length;

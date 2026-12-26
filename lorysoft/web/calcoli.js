@@ -58,6 +58,12 @@ const Calcoli = (() => {
         v.speso += n; v.deducibile += F.tondo(n * d.pct / 100); if (d.avviso) v.avvisi.add(d.avviso);
       }
     }
+    // Con i mesi inseriti in Stipendi il costo segue le regole del personale, non solo i pagamenti.
+    const pg = ctx.paghe?.(anno);
+    if (pg && (pg.correzione || pg.tfr)) {
+      const v = voci.personale ??= { speso: 0, deducibile: 0, avvisi: new Set() }; v.speso += pg.correzione; v.deducibile += F.tondo(pg.correzione * F.percentuale('personale', anno, ctx) / 100);
+      if (pg.tfr) v.nota = `Comprende TFR maturato: ${(pg.tfr / 100).toLocaleString('it-IT', { style: 'currency', currency: 'EUR', useGrouping: 'always' })}`;
+    }
     const compensi = paz + altre;
     for (const [k, v] of Object.entries(voci)) {
       const t = F.tetto(k, compensi, anno, ctx);

@@ -4,7 +4,7 @@ const segnoMese = (c, a, k) => daSegnare(c.id, a, 'ch-' + k);
 // Riassunto delle registrazioni del periodo: se cambia dopo la chiusura, il mese viene segnalato.
 function improntaMese(c, a, m) {
   const p = `${a}-${m}`, f = di('fatture', c.id).filter(x => x.registrata.startsWith(p)), s = di('sanitarie', c.id).filter(x => x.incassata.startsWith(p) || x.data.startsWith(p)), mo = di('movimenti', c.id).filter(x => x.data.startsWith(p));
-  return [f.length, C.somma(f, x => x.annullata ? 0 : x.totale), C.somma(f, x => x.iva), s.length, C.somma(s, x => x.esente + x.imponibile + x.iva + x.bollo), s.filter(x => x.incassata.startsWith(p)).length, mo.length, C.somma(mo, x => x.verso === 'entrata' ? x.importo : 0), C.somma(mo, x => x.verso === 'uscita' ? x.importo : 0), C.somma(mo, x => x.iva)].join('|');
+  return [f.length, C.somma(f, x => x.annullata ? 0 : x.totale), C.somma(f, x => x.iva), s.length, C.somma(s, x => x.esente + x.imponibile + x.iva + x.bollo), s.filter(x => x.incassata.startsWith(p)).length, mo.length, C.somma(mo, x => x.verso === 'entrata' ? x.importo : 0), C.somma(mo, x => x.verso === 'uscita' ? x.importo : 0), C.somma(mo, x => x.iva), ...pagheDi(c).filter(r => r.k === p).map(r => C.somma(S.VOCI, k => r[k] || 0) + (r.netto || 0))].join('|');
 }
 function statoMese(c, a, m) {
   const v = segnoMese(c, a, m), p = `${a}-${m}`; if (v) { const [d, i] = v.split(/;(.*)/s); return { k: i === improntaMese(c, a, m) ? 'chiuso' : 'cambiato', d }; }
@@ -25,7 +25,10 @@ function vociMese(c, a, m) {
   add('costi', 'I costi hanno tutte le informazioni', !val, val ? `${conta(val, 'Un costo è', 'costi sono')} senza metodo di pagamento o percentuale` : 'Nessun costo da completare', val ? vai('prima', 'Completa') : '');
   add('sospesi', 'Nessun movimento da attribuire', !sosp, sosp ? `${conta(sosp, 'Un movimento è', 'movimenti sono')} senza conto preciso` : 'Tutti i movimenti hanno un conto', sosp ? bt('sospesi', 'Attribuisci', c.id, 'piccolo') : '');
   add('cassa', 'La cassa non va sotto zero', !neg, neg ? `Il ${dt(neg.data)} è a ${euro(neg.saldo)}: manca un incasso, un prelievo o il saldo iniziale` : 'Contanti in ordine', neg ? bt('mastro', 'Vedi cassa', 'p.cassa', 'piccolo') : '');
-  if (c.sostituto) { const n = mo.filter(x => x.categoria === 'personale').length; add('paghe', 'Ho registrato stipendi e contributi', 0, `${conta(n, 'Un movimento', 'movimenti')} del personale nel mese.`, vai('prima'), { mano: 1 }); }
+  const pg = pagheDi(c).find(r => r.k === p), fp = f24Paghe(c).filter(f => f.entro === C.versamento(p));
+  if (pg) { const nd = C.somma(abbinaPaghe(c).debiti.filter(d => d.k === p && d.t === 'netto'), d => d.resta); add('paghe', 'Gli stipendi del mese sono registrati', 1, `Costo ${euro(S.calcola(pg).costo)}`); add('netti', 'Gli stipendi del mese sono pagati', !nd, nd ? `Restano ${euro(nd)}` : 'Tutto pagato', nd ? vai('paghe') : '', { attesa: pg.dopo && nd }); }
+  if (fp.length || pg) add('f24paghe', 'L’F24 degli stipendi è versato', !fp.length, fp.length ? `${euro(C.somma(fp, f => f.saldo))} entro il ${dt(fp[0].entro)}` : 'Versato', fp.length ? vai('paghe') : '', { attesa: C.versamento(p) >= oggi() });
+  if (!pg && c.sostituto) { const n = mo.filter(x => x.categoria === 'personale').length; add('paghe', 'Ho registrato stipendi e contributi', 0, `${conta(n, 'Un movimento', 'movimenti')} del personale nel mese. Inserisci i totali in Stipendi.`, vai('paghe'), { mano: 1 }); }
   const rit = C.somma(C.ritenute(a, fa, di('movimenti', c.id)).filter(r => r.periodo === p), r => r.ritenuta), entro = C.versamento(p), rv = segnato(c, a, 'ritenute-' + m);
   if (rit) add('ritenute', 'Le ritenute del mese sono versate', rv, rv ? `${euro(rit)}, versate il ${dt(rv)}` : `${euro(rit)} entro il ${dt(entro)}`, rv ? '' : vai('ritenute'), { attesa: entro >= oggi() });
   if (c.periodo_iva && c.regime !== 'forfettario') {
@@ -53,7 +56,7 @@ function vociAnno(c, a) {
     add('esercizio', 'L’esercizio è chiuso', cs, cs ? 'Bilancio conservato' : 'Si chiude dalla scheda Bilancio, quando è tutto pronto', cs ? '' : vai('bilancio'));
   }
   add('stampe', 'Ho esportato o stampato i registri', 0, 'Conserva una copia di registri e contabilità.', bt('esporta', 'Esporta', c.id, 'piccolo'), { mano: 1 });
-  const u = D.impostazioni.ultima_copia, gg = u ? Tasse.giorniTra(u, oggi()) : null; add('copia', 'La copia di sicurezza è recente', gg !== null && gg < 15, gg === null ? 'Mai scaricata' : gg ? `Scaricata ${gg === 1 ? 'ieri' : gg + ' giorni fa'}` : 'Scaricata oggi', '<a class="bottone piccolo" href="/api/backup">Scarica copia</a>');
+  const u = ultimaCopia(), gg = u ? Tasse.giorniTra(u, oggi()) : null; add('copia', 'La copia di sicurezza è recente', gg !== null && gg < 15, gg === null ? 'Mai fatta' : gg ? `Fatta ${gg === 1 ? 'ieri' : gg + ' giorni fa'}` : 'Fatta oggi', '<a class="bottone piccolo" href="/api/backup">Scarica copia</a>');
   return v;
 }
 const due = n => String(n).padStart(2, '0'), NOMI_STATO = { chiuso: 'Chiuso', cambiato: 'Cambiato', aperto: 'Aperto', corso: 'In corso', futuro: 'Futuro' };

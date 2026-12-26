@@ -133,14 +133,21 @@ type App struct {
 	dir  string
 	esci chan struct{}
 	sessioni
+	copie
 }
 
 func apri(dir string) (*App, error) {
+	_, err := os.Stat(filepath.Join(dir, "ripristino"))
+	ripristino := err == nil
 	if err := applicaRipristino(dir); err != nil {
 		return nil, err
 	}
 	if err := os.MkdirAll(filepath.Join(dir, "documenti"), 0o700); err != nil {
 		return nil, err
+	}
+	var scritto time.Time
+	if i, err := os.Stat(filepath.Join(dir, "gestionale.db")); err == nil {
+		scritto = i.ModTime()
 	}
 	db, err := sql.Open("sqlite", filepath.Join(dir, "gestionale.db"))
 	if err != nil {
@@ -157,6 +164,8 @@ func apri(dir string) (*App, error) {
 		db.Close()
 		return nil, err
 	}
+	a.ripristinato = ripristino
+	a.iniziaCopie(scritto)
 	return a, nil
 }
 
