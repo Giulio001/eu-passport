@@ -86,3 +86,12 @@ progress { width: 100%; height: 10px; accent-color: var(--verde); margin-bottom:
 /* Icona del programma nel menu e all'accesso */
 #menu strong { display: flex; align-items: center; gap: 10px; min-width: 0; } #menu strong img { flex: none; border: 1px solid #ffffff59; border-radius: 8px; }
 .logo { display: block; margin-bottom: 14px; }
+
+/* Apertura del programma */
+#apertura{position:fixed;inset:0;z-index:99;background:var(--verde);display:grid;place-items:center;overflow:hidden;cursor:default;will-change:clip-path}
+#apertura .nome{width:min(520px,72vw)}
+#apertura .lettere{position:relative;aspect-ratio:816/196;overflow:hidden}
+#apertura .lettere svg{position:absolute;inset:0;width:100%;height:100%;fill:#fff;will-change:transform}
+#apertura i{display:block;height:3px;margin-top:6px;background:#9fd0c8;transform-origin:left;will-change:transform}
+#apertura>img{will-change:transform,opacity}
+@media print{#apertura{display:none}}
