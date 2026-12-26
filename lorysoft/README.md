@@ -1,0 +1,38 @@
+# LorySoft
+
+Gestionale per un commercialista che lavora da solo: clienti, scadenze, pratiche, contabilità (con funzioni per studi dentistici), KPI e compensi. È un unico file `LorySoft.exe` per Windows 10 o successivo. Non richiede installazione o connessione; i dati restano sul computer.
+
+## Primo avvio
+
+1. Fai doppio clic su `LorySoft.exe`. L'interfaccia si apre nel browser. Il file non ha una firma digitale: se Windows mostra un avviso, scegli **Ulteriori informazioni → Esegui comunque**, solo se l'hai ricevuto da una fonte sicura.
+2. Crea la password e annotala: non può essere recuperata.
+3. In **Impostazioni** controlla regime, cassa, IVA e regole dei costi.
+4. Aggiungi il cliente e premi **Crea le scadenze dell'anno**.
+5. In **Contabilità** importa le fatture: `.xml`, `.xml.p7m` o uno `.zip`. Prima della conferma vedi quali sono nuove e quali già presenti.
+
+Per chiudere usa **Chiudi programma**: chiudere la scheda del browser non basta.
+
+## Che cosa calcola
+
+- **Righe delle fatture**: ogni riga ha una natura del costo e un codice IVA. La prima volta il programma li propone e tu confermi; poi li ricorda per il fornitore. Il pagamento si divide da solo tra le nature.
+- **Protocolli**: progressivi per cliente, anno di registrazione e registro (acquisti o vendite), in ordine di data. In **Contabilità → Fatture XML → Numerazione protocolli** indichi il numero di partenza. Eliminando una fattura che non è l'ultima, il suo numero resta come annullato.
+- **Costi**: dalla natura derivano percentuale deducibile, limite annuo e obbligo di pagamento tracciabile. Le regole sono in `web/fisco.js`, verificate a dicembre 2026; le modifiche di legge si registrano in Impostazioni con l'anno da cui valgono.
+- **Scadenze**: termini ordinari in `scadenze.go`, spostati se cadono di sabato o in un festivo. Le proroghe si registrano in Impostazioni.
+- **Risultato annuale**: per data di pagamento, con ammortamenti. È un prospetto da verificare.
+
+## Che cosa non fa
+
+Non invia dichiarazioni, F24, fatture o dati alla Tessera Sanitaria. Non sostituisce la conservazione digitale a norma. Non verifica la firma dei `.p7m`. Non tiene la contabilità ordinaria in partita doppia. Non legge le fatture semplificate.
+
+## Dati e sicurezza
+
+I dati sono in `%LOCALAPPDATA%\LorySoft`. La password blocca l'accesso al programma ma **non cifra i file**: attiva BitLocker o la crittografia del dispositivo. Ogni giorno viene salvata una copia del solo database, per 14 giorni di utilizzo; la copia completa, documenti inclusi, si scarica da **Impostazioni → Copia di sicurezza** e va tenuta su un altro supporto.
+
+## Sviluppo
+
+Serve Go 1.25 o successivo; per i test dei calcoli, Node 20 o successivo.
+
+```sh
+go test ./... && node --test calcoli.test.js
+./compila.sh
+```
