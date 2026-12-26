@@ -32,6 +32,7 @@ const Fisco = (() => {
     vitto: { n: 'Ristoranti e alberghi', p: 75, i: 75, trac: '2025-06-18', chi: /ristorant|\bpranzo\b|\bcena\b|pasti|hotel|albergo|pernottament|soggiorno|\bbar\b/i, nota: 'Se è un pranzo offerto a clienti usa “Omaggi e rappresentanza”. Per le trasferte dei dipendenti le regole sono diverse.' },
     taxi: { n: 'Taxi e noleggio con conducente', p: 100, i: 100, trac: '2025-06-18', chi: /\btaxi\b|\bncc\b/i },
     viaggi: { n: 'Treni, aerei e altri viaggi', p: 100, i: 100, chi: /bigliett|treno|\bvolo\b|trenitalia|\bitalo\b/i },
+    trasporti: { n: 'Trasporto, spedizioni e corrieri', p: 100, i: 100, chi: /(?<!document[oi] di )trasport|spedizion|corrier|affrancatur|raccomandat|recapito|\bdhl\b|\bbrt\b|bartolini|\bfedex\b|\bgls\b|\btnt\b|\bsda\b/i, nota: 'Il trasporto aggiunto a un acquisto segue il costo del bene: usa questa voce per corrieri e spedizioni a parte.' },
     rappresentanza: { n: 'Omaggi e rappresentanza', p: 100, i: 100, iva: 0, trac: '2025-06-18', chi: /omaggi|cesti natalizi|strenna|\bregal[oi]\b/i },
     pubblicita: { n: 'Pubblicità e sito web', p: 100, i: 100, chi: /pubblicit|inserzion|google ads|sito web|volantin|insegna|campagna|social/i },
     banca: { n: 'Spese bancarie e commissioni POS', p: 100, i: 100, chi: /commission|canone pos|tenuta conto|spese bancarie/i },
@@ -66,9 +67,12 @@ const Fisco = (() => {
       const m = r.natura ? { natura: r.natura, codice_iva: r.codice_iva, fonte: 'Solo questa fattura' } : (x => x && { ...x, fonte: x.descrizione ? 'Fornitore e descrizione' : 'Fornitore' })(mie.find(m => m.descrizione && m.descrizione === r.chiave) || tutto);
       return { r, natura: m?.natura || '', scelto: m?.codice_iva || '', fonte: m?.fonte || '' };
     });
-    v.filter(x => !x.natura && !ACCESSORIE.test(x.r.descrizione)).forEach(x => { x.natura = riconosci({ descrizione: x.r.descrizione, controparte: fattura.controparte }, [])?.k || ''; });
+    const proposta = x => riconosci({ descrizione: x.r.descrizione, controparte: fattura.controparte }, [])?.k || '';
+    // Nella fattura di un corriere tutto è trasporto, anche il supplemento carburante.
+    if (NATURE.trasporti.chi.test(fattura.controparte)) v.filter(x => !x.natura).forEach(x => { x.natura = 'trasporti'; });
+    v.filter(x => !x.natura && !ACCESSORIE.test(x.r.descrizione)).forEach(x => { x.natura = proposta(x); });
     const princ = [...v].filter(x => x.natura).sort((a, b) => Math.abs(b.r.importo) - Math.abs(a.r.importo))[0];
-    v.filter(x => !x.natura && ACCESSORIE.test(x.r.descrizione)).forEach(x => { x.natura = princ?.natura || ''; });
+    v.filter(x => !x.natura && ACCESSORIE.test(x.r.descrizione)).forEach(x => { x.natura = princ?.natura || proposta(x); });
     v.forEach(x => { x.auto = codiceIVA(x.r, fattura.regime_fornitore, x.natura, detrae); x.codice = x.scelto || x.auto; });
     return v;
   }
@@ -81,6 +85,14 @@ const Fisco = (() => {
     out.sort((a, b) => Math.abs(b.importo) - Math.abs(a.importo));
     out[0].importo += pagato - out.reduce((t, e) => t + e.importo, 0);
     return out.filter(e => e.importo);
+  }
+  // Cerca una voce per nome o per le parole che la fanno riconoscere: "corriere" trova il trasporto.
+  const semplice = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  function cercaVoci(q, voci) {
+    const p = semplice(q).split(/[^a-z0-9]+/).filter(Boolean), nome = [], altre = []; if (!p.length) return voci;
+    for (const v of voci) { const t = semplice(v[1]), chi = NATURE[v[0]]?.chi;
+      if (p.every(x => t.includes(x))) nome.push(v); else if (chi && (chi.test(q) || p.every(x => x.length > 2 && semplice(chi.source).includes(x)))) altre.push(v); }
+    return [...nome, ...altre];
   }
   const PERSONALI = 'Versamenti personali e finanziamenti ricevuti';
   // Limiti in percentuale o in euro, modificabili per anno come le percentuali.
@@ -144,6 +156,6 @@ const Fisco = (() => {
     }
     return meglio && { k: meglio, perche: 'dalle parole nella fattura' };
   }
-  return { IVA, associazioni, dividi, codiceIVA, NATURE, PERSONALI, LIMITI, BENI, regola, percentuale, deducibilita, tetto, riconosci };
+  return { IVA, associazioni, dividi, codiceIVA, NATURE, PERSONALI, LIMITI, BENI, regola, percentuale, cercaVoci, deducibilita, tetto, riconosci };
 })();
 if (typeof module !== 'undefined') module.exports = Fisco;

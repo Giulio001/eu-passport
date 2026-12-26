@@ -63,3 +63,15 @@ test('liquidazione IVA', () => {
   a.deepEqual(t.map(p => p.saldo), [-2500, 7575, 0, 100]); a.equal(t[1].interessi, 75); a.equal(t[3].interessi, 0); a.deepEqual(t.map(p => p.entro), ['2027-05-17', '2027-08-20', '2027-11-16', '2028-03-16']);
   const m = C.liquidazione('2027', 'mensile', [], [x('2027-12-31', 100)], 0); a.equal(m[11].saldo, 100); a.equal(m[11].entro, '2028-01-17'); a.equal(m[6].entro, '2027-08-20');
 });
+
+test('trasporto: corrieri a parte, accessorio insieme all’acquisto', () => {
+  const as = (controparte, ...d) => F.associazioni({ cliente_id: 1, controparte, controparte_codice: '1' }, d.map(([descrizione, importo], id) => ({ id, descrizione, chiave: descrizione, importo, aliquota: 22, natura_iva: '', natura: '', codice_iva: '' })), [], true).map(x => x.natura);
+  a.deepEqual(as('DHL Express', ['Spedizione Milano', 1000], ['Supplemento carburante', 90]), ['trasporti', 'trasporti']);
+  a.deepEqual(as('Dental Srl', ['Guanti monouso', 5000], ['Spese di trasporto', 800]), ['materiali', 'materiali']);
+  a.deepEqual(as('Autotrasporti Rossi', ['Trasporto merce', 5000]), ['trasporti']); a.deepEqual(as('Rossi', ['Documento di trasporto 12', 0]), ['']);
+  a.equal(F.percentuale('trasporti', '2026', prof), 100);
+});
+test('ricerca delle voci di costo', () => {
+  const voci = Object.entries(F.NATURE).map(([k, n]) => [k, n.n]), c = q => F.cercaVoci(q, voci).map(x => x[0]);
+  a.equal(c('trasporto')[0], 'trasporti'); a.equal(c('corr')[0], 'trasporti'); a.equal(c('PUBBLICITA')[0], 'pubblicita'); a.equal(c('guanti')[0], 'materiali'); a.equal(c('luce acqua').length, 2); a.equal(c('').length, voci.length); a.equal(c('zzz').length, 0); a.equal(c('(').length, voci.length);
+});

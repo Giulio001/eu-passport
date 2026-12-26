@@ -58,3 +58,5 @@ tr.segue td{border-bottom:0;padding-bottom:2px}tr.segue+tr td{padding-top:2px}.r
 #pagina:focus{outline:none}
 #messaggi .annulla{margin-left:14px;background:none;border:1px solid #fff;color:#fff;padding:4px 12px;font-size:14px}
 #blocco{border:0;border-radius:0;padding:0;margin:0;width:100vw;height:100vh;max-width:none;max-height:none;background:var(--carta)}
+.menu-voci{margin:0;padding:4px;border:1px solid #9fb0ac;border-radius:8px;background:#fff;color:var(--testo);box-shadow:0 8px 24px #0003;overflow:auto;position:fixed;inset:auto}.menu-voci>div{padding:9px 12px;border-radius:5px;cursor:pointer}.menu-voci>div:hover{background:#eef2f0}.menu-voci>[aria-selected=true]{background:var(--verde);color:#fff}
+dialog.larga td input[role=combobox]{min-width:230px;text-overflow:ellipsis}

@@ -82,6 +82,38 @@ function modulo({ titolo, intro, campi, valori = {}, bottone = 'Salva', salva, e
   if (elimina) $('[data-elimina]', f).onclick = () => elimina();
   $('input:not([type=checkbox]),select', form)?.focus();
 }
+// Trasforma un menu lungo in un campo dove si scrive per cercare. Il menu resta nascosto e conserva il valore.
+let nMenu = 0;
+function cercabile(sel, trova, scelto) {
+  const voci = [...sel.options].map(o => [o.value, o.textContent]), i = document.createElement('input'), l = document.createElement('div'), id = 'menu-' + ++nMenu; let v = [], n = -1;
+  Object.assign(i, { type: 'text', autocomplete: 'off', placeholder: 'Scrivi per cercare…' }); Object.assign(l, { id, className: 'menu-voci', popover: 'manual' });
+  for (const [k, x] of Object.entries({ role: 'combobox', 'aria-expanded': 'false', 'aria-controls': id, 'aria-autocomplete': 'list' })) i.setAttribute(k, x);
+  l.setAttribute('role', 'listbox'); const nome = sel.getAttribute('aria-label') || sel.labels[0]?.textContent || 'Voci'; i.setAttribute('aria-label', nome); l.setAttribute('aria-label', nome);
+  sel.hidden = true; sel.after(i); sel.closest('dialog').append(l);
+  const mostra = () => { i.value = sel.value ? sel.selectedOptions[0].textContent : ''; i.title = i.value; }, aperto = () => l.matches(':popover-open');
+  const posiziona = () => { const r = i.getBoundingClientRect(), sotto = innerHeight - r.bottom - 10, su = sotto < 200 && r.top > sotto, w = Math.min(Math.max(r.width, 330), innerWidth - 16);
+    Object.assign(l.style, { width: w + 'px', left: Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px', maxHeight: Math.min(320, su ? r.top - 10 : sotto) + 'px', top: su ? 'auto' : r.bottom + 4 + 'px', bottom: su ? innerHeight - r.top + 4 + 'px' : 'auto' }); };
+  const scorre = e => { if (e.target !== l) posiziona(); };
+  const chiudi = () => { document.removeEventListener('scroll', scorre, true); if (aperto()) l.hidePopover(); i.setAttribute('aria-expanded', 'false'); i.removeAttribute('aria-activedescendant'); };
+  const evidenzia = x => { n = x; [...l.children].forEach((e, k) => e.setAttribute('aria-selected', k === n)); const e = v.length && l.children[n]; if (e) { i.setAttribute('aria-activedescendant', e.id); e.scrollIntoView({ block: 'nearest' }); } else i.removeAttribute('aria-activedescendant'); };
+  const apri = q => {
+    v = trova(q, voci.filter(x => x[0])); l.innerHTML = v.length ? v.map((x, k) => `<div role="option" id="${id}-${k}" data-k="${k}">${esc(x[1])}</div>`).join('') : '<div role="option" aria-disabled="true" class="tenue">Nessuna voce trovata</div>';
+    if (!aperto()) { l.showPopover(); document.addEventListener('scroll', scorre, true); } posiziona();
+    i.setAttribute('aria-expanded', 'true'); evidenzia(q ? (v.length ? 0 : -1) : v.findIndex(x => x[0] === sel.value));
+  };
+  const scegli = (k, tasto) => { sel.value = v[k][0]; chiudi(); sel.dispatchEvent(new Event('input', { bubbles: true })); sel.dispatchEvent(new Event('change', { bubbles: true })); if (tasto) scelto?.(i); };
+  sel.addEventListener('change', mostra); mostra();
+  i.addEventListener('focus', () => i.select()); i.addEventListener('click', () => { if (!aperto()) apri(''); });
+  i.addEventListener('input', e => { e.stopPropagation(); apri(i.value); });
+  i.addEventListener('blur', () => { chiudi(); mostra(); });
+  i.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!aperto()) return apri(''); if (v.length) evidenzia((n + (e.key === 'ArrowDown' ? 1 : n < 0 ? 0 : -1) + v.length) % v.length); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (aperto() && n >= 0) scegli(n, true); }
+    else if (e.key === 'Escape' && aperto()) { e.preventDefault(); e.stopPropagation(); chiudi(); mostra(); i.select(); }
+  });
+  l.addEventListener('pointerdown', e => e.preventDefault()); l.addEventListener('click', e => { const o = e.target.closest('[data-k]'); if (o) scegli(+o.dataset.k); });
+  return i;
+}
 function conferma(titolo, testo, bottone, fai) {
   const f = apriFinestra(`<div class="dentro"><h2>${esc(titolo)}</h2><p>${esc(testo)}</p><div class="errore" role="alert" hidden></div><div class="piede"><button data-chiudi autofocus>Annulla</button><button class="pericolo" id="si">${esc(bottone)}</button></div></div>`);
   $('#si').onclick = async e => { e.target.disabled = true; try { await fai(); } catch (x) { const r = $('.errore', f); r.textContent = x.message; r.hidden = false; e.target.disabled = false; } };
