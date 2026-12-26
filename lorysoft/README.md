@@ -17,17 +17,20 @@ Per chiudere usa **Chiudi programma**: chiudere la scheda del browser non basta.
 - **Righe delle fatture**: ogni riga ha una natura del costo e un codice IVA. La prima volta il programma li propone e tu confermi; poi li ricorda per il fornitore. Il pagamento si divide da solo tra le nature.
 - **Protocolli**: progressivi per cliente, anno di registrazione e registro (acquisti o vendite), in ordine di data. In **Contabilità → Fatture → Numerazione protocolli** indichi il numero di partenza. Eliminando una fattura che non è l'ultima, il suo numero resta come annullato.
 - **Correzioni a mano**: apri una fattura dal suo numero e premi **Correggi**. Il file importato resta conservato: **Torna all'originale** annulla le correzioni. Con **Aggiungi a mano** registri fatture di carta o estere.
-- **Registri e liquidazione IVA**: per data di registrazione, stampabili come prospetti di lavoro. Da verificare prima dell'F24: non considera acconto, pro-rata, IVA per cassa e rinvio dei versamenti minimi.
+- **Estratto conto**: in **Prima nota → Importa estratto conto** leggi il file `.csv` o `.xlsx` della banca. Il programma abbina i movimenti alle fatture per importo, nome e numero, riconosce quelli già registrati e ricorda le tue scelte. Niente viene salvato prima della conferma.
+- **F24**: **Prima nota → Registra F24** divide il pagamento tra i tributi e propone ritenute e IVA in scadenza.
+- **Saldi**: quanto resta da pagare a ogni fornitore e da incassare da ogni cliente, con la scheda dei movimenti.
+- **Registri e liquidazione IVA**: per data di registrazione, con incassi senza fattura, acconto di dicembre e credito dell'anno prima. Da verificare prima dell'F24: non considera pro-rata e IVA per cassa.
 - **Ritenute**: lette dalle fatture e calcolate alla data del pagamento, con la scadenza dell'F24 e i totali per la Certificazione Unica.
 - **Costi**: dalla natura derivano percentuale deducibile, limite annuo e obbligo di pagamento tracciabile. Le regole sono in `web/fisco.js`, verificate a dicembre 2026; le modifiche di legge si registrano in Impostazioni con l'anno da cui valgono.
 - **Scadenze**: termini ordinari in `scadenze.go`, spostati se cadono di sabato o in un festivo. Le proroghe si registrano in Impostazioni.
 - **Risultato annuale**: per data di pagamento, con ammortamenti. È un prospetto da verificare.
 - **Partita doppia**: in **Contabilità → Partita doppia** le scritture di fatture, incassi, pagamenti, IVA e ammortamenti nascono dai dati già registrati. A mano restano stipendi, assestamenti e imposte, con modelli già pronti. Chi ha già un'attività inserisce prima i **Saldi iniziali**.
-- **Bilancio**: stato patrimoniale e conto economico in forma abbreviata, con l'anno precedente e l'elenco di ciò che manca. Crediti e debiti non sono divisi tra entro e oltre l'anno. **Chiudi l'esercizio** conserva giornale e bilancio come sono: le modifiche successive ai dati non li cambiano. Le regole contabili sono in `web/partita.js`.
+- **Bilancio**: stato patrimoniale e conto economico in forma abbreviata, con l'anno precedente e l'elenco di ciò che manca. Gli importi oltre l'anno si indicano a mano. **Chiudi l'esercizio** conserva giornale e bilancio come sono: le modifiche successive ai dati non li cambiano. Le regole contabili sono in `web/partita.js`.
 
 ## Esportare
 
-**Contabilità → Esporta** crea un file Excel con riepilogo, fatture, righe con codici dei conti, registri IVA, liquidazioni, prima nota, ritenute, fatture ai pazienti, beni, libro giornale, situazione contabile e bilancio. Dalla stessa finestra scarichi le fatture XML originali in uno ZIP. Clienti, scadenze e compensi si esportano dalle loro pagine. I codici dei conti si inseriscono in **Impostazioni**.
+**Contabilità → Esporta** crea un file Excel con riepilogo, fatture, righe con codici dei conti, registri IVA, liquidazioni, prima nota, saldi, ritenute, fatture ai pazienti, beni, libro giornale, situazione contabile e bilancio. Dalla stessa finestra scarichi le fatture XML originali in uno ZIP. Clienti, scadenze e compensi si esportano dalle loro pagine. I codici dei conti si inseriscono in **Impostazioni**.
 
 ## Che cosa non fa
 

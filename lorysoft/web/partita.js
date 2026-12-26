@@ -55,6 +55,8 @@ const Partita = (() => {
       if (f.verso === 'emessa') { const v = d.vendita(f); add(f.registrata, nome, 'vendita', [['p.clienti', v.dovuto], ['p.iva_debito', -v.ivaDebito], ['r.ricavi', v.ivaDebito - v.dovuto]], rif); }
       else { const a = d.acquisto(f), costo = a.dovuto + a.ivaDebito - a.ivaCredito; add(f.registrata, nome, 'acquisto', [...ripartisci(costo, a.pesi), ['p.iva_credito', a.ivaCredito], ['p.iva_debito', -a.ivaDebito], ['p.fornitori', -a.dovuto]], rif); }
     }
+    // Se gli stipendi sono registrati con una scrittura, il pagamento chiude il debito e non è un secondo costo.
+    const paghe = d.scritture.some(s => s.righe.includes('"p.dipendenti"') || s.righe.includes('"p.inps"'));
     const per = new Map(d.fatture.map(f => [f.id, f])), pagato = {}, usata = {};
     for (const m of [...d.movimenti].sort((a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : a.id - b.id)) {
       const f = per.get(m.fattura_id), e = m.verso === 'entrata', s = e ? 1 : -1, denaro = liquidita(m.metodo), rif = { movimento: m.id };
@@ -62,7 +64,7 @@ const Partita = (() => {
         pagato[f.id] = (pagato[f.id] || 0) + m.importo; const fin = f.totale ? Math.round(f.ritenuta * pagato[f.id] / f.totale) : 0, rit = fin - (usata[f.id] || 0); usata[f.id] = fin;
         add(m.data, m.descrizione, e ? 'incasso' : 'pagamento', [[denaro, s * (m.importo - rit)], [e ? 'p.rit_subite' : 'p.erario_rit', s * rit], [e ? 'p.clienti' : 'p.fornitori', -s * m.importo]], rif); continue;
       }
-      const netto = m.importo - m.iva, k = m.conto || (e ? (m.categoria === d.personali ? 'p.sospesi' : /prestazion|vendit/i.test(m.categoria) ? 'r.ricavi' : 'r.altri') : contoDi(m.categoria));
+      const netto = m.importo - m.iva, k = !e && m.categoria === 'personale' ? (!paghe ? 'personale' : m.conto || 'p.dipendenti') : m.conto || (e ? (m.categoria === d.personali ? 'p.sospesi' : /prestazion|vendit/i.test(m.categoria) ? 'r.ricavi' : 'r.altri') : contoDi(m.categoria));
       add(m.data, m.descrizione, e ? 'incasso' : 'pagamento', [[denaro, s * m.importo], [e ? 'p.iva_debito' : 'p.iva_credito', -s * m.iva], [k, -s * netto]], { ...rif, sospeso: k === 'p.sospesi' });
     }
     for (const s of d.sanitarie) {

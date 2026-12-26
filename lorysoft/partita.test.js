@@ -24,3 +24,8 @@ test('un esercizio chiuso non cambia se cambiano i dati', () => {
   const d = base({ fatture: [fat(1, 'emessa', 1000, 0)] }), g = P.giornale(d, '2026'); d.chiusure = { 2026: g }; d.fatture[0].totale = 9999;
   a.equal(P.bilancio(P.giornale(d, '2026'), '2026', {}).risultato, 1000);
 });
+test('gli stipendi contano una volta sola', () => {
+  const paga = [mov(1, { categoria: 'personale', importo: 700 })], busta = { id: 1, data: '2026-03-31', descrizione: 'Stipendi', tipo: 'manuale', righe: '[["personale",1000],["p.dipendenti",-700],["p.erario_rit",-300]]' };
+  a.equal(P.saldi(P.giornale(base({ movimenti: paga }), '2026'), '2026').personale, 700);
+  const s = P.saldi(P.giornale(base({ movimenti: paga, scritture: [busta] }), '2026'), '2026'); a.equal(s.personale, 1000); a.equal(s['p.dipendenti'], 0);
+});

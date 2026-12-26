@@ -26,8 +26,8 @@ const fogli = {
     ...fattureDi(c, a).filter(f => f.verso === 'ricevuta' && !f.annullata).flatMap(f => associate(f).map(x => [f.protocollo, G(f.registrata), f.controparte, f.controparte_codice, f.numero, x.r.descrizione, E(x.r.importo), x.r.aliquota, x.r.natura_iva, codiceConto(x.natura), nomeNatura(x.natura), F.IVA[x.codice].n, F.IVA[x.codice].d, x.fonte ? 'Sì' : 'No']))],
   registro: (c, a, reg) => [['Protocollo', 'Registrata il', 'Numero', 'Data', reg === 'emessa' ? 'Cliente' : 'Fornitore', 'P. IVA o C.F.', 'Aliquota %', 'Natura IVA', 'Esigibilità', 'Imponibile', 'Imposta', 'Annullata'],
     ...vociRegistro(c, reg, d => d.startsWith(a)).flatMap(v => v.aliquote.map(q => [/^\d+$/.test(v.prot) ? +v.prot : v.prot, G(v.registrata), v.numero, G(v.data), v.nome, v.codice, q.aliquota, q.natura_iva, { I: 'Immediata', D: 'Differita', S: 'Scissione pagamenti' }[q.esigibilita] || '', E(q.imponibile), E(q.imposta), si(v.annullata)]))],
-  liquidazioni: (c, a) => [['Periodo', 'IVA vendite', 'IVA detraibile', 'Credito precedente', 'Interessi', 'Da versare', 'A credito', 'Entro il'],
-    ...calcolaLiquidazione(c, a).v.map(p => [nomePeriodo(c, p.i), E(p.debito), E(p.credito), E(p.riporto), E(p.interessi), E(Math.max(p.saldo, 0)), E(Math.max(-p.saldo, 0)), p.saldo > 0 ? G(p.entro) : ''])],
+  liquidazioni: (c, a) => [['Periodo', 'IVA vendite', 'IVA detraibile', 'Credito precedente', 'Acconto', 'Interessi', 'Da versare', 'A credito', 'Entro il', 'Versata il'],
+    ...calcolaLiquidazione(c, a).v.map(p => [nomePeriodo(c, p.i), E(p.debito), E(p.credito), E(p.riporto), E(p.acconto), E(p.interessi), E(Math.max(p.saldo, 0)), E(Math.max(-p.saldo, 0)), p.saldo > 0 ? G(p.entro) : '', G(daSegnare(c.id, a, 'iva-' + p.i))])],
   prima: (c, a) => [['Data', 'Descrizione', 'Codice conto', 'Categoria', 'Metodo', 'Entrata', 'Uscita', 'Di cui IVA', 'Deducibile %', 'Da controllare'],
     ...di('movimenti', c.id).filter(m => m.data.startsWith(a)).sort(perData).map(m => { const d = m.verso === 'uscita' ? F.deducibilita(m, ctx(c)) : null; return [G(m.data), m.descrizione, codiceConto(m.categoria), nomeNatura(m.categoria), m.metodo, m.verso === 'entrata' ? E(m.importo) : '', d ? E(m.importo) : '', E(m.iva), d && !d.fuori ? d.pct : '', d?.avviso || '']; })],
   ritenute: (c, a) => [['Mese di pagamento', 'Fornitore', 'P. IVA o C.F.', 'Fattura', 'Data fattura', 'Totale pagato', 'Ritenuta', 'Da versare entro il', 'Versata il'],
@@ -52,7 +52,8 @@ const nomePeriodo = (c, i) => c.periodo_iva === 'mensile' ? MESI[i] : `${i + 1}�
 // Fogli della contabilità di un cliente, nell'ordine in cui servono. Quelli vuoti sono esclusi.
 function fogliContabilita(c, a) {
   return [['Riepilogo', fogli.riepilogo(c, a)], ['Fatture', fogli.fatture(c, a)], ['Righe e conti', fogli.righe(c, a)], ['Registro IVA acquisti', fogli.registro(c, a, 'ricevuta')], ['Registro IVA vendite', fogli.registro(c, a, 'emessa')],
-    ...(c.periodo_iva && c.regime !== 'forfettario' ? [['Liquidazioni IVA', fogli.liquidazioni(c, a)]] : []), ['Prima nota', fogli.prima(c, a)], ['Ritenute', fogli.ritenute(c, a)], ['Fatture pazienti', fogli.pazienti(c, a)], ['Beni strumentali', fogli.beni(c, a)], ['Libro giornale', fogli.giornale(c, a)], ['Situazione contabile', fogli.verifica(c, a)], ['Bilancio', fogli.bilancio(c, a)]].filter(f => f[1].length > 1);
+    ['Corrispettivi', [['Data', 'Descrizione', 'Imponibile', 'Imposta', 'Totale'], ...corrispettivi(c, a).map(m => [G(m.data), m.descrizione, E(m.importo - m.iva), E(m.iva), E(m.importo)])]],
+    ...(c.periodo_iva && c.regime !== 'forfettario' ? [['Liquidazioni IVA', fogli.liquidazioni(c, a)]] : []), ['Prima nota', fogli.prima(c, a)], ['Saldi fornitori e clienti', fogli.partite(c)], ['Ritenute', fogli.ritenute(c, a)], ['Fatture pazienti', fogli.pazienti(c, a)], ['Beni strumentali', fogli.beni(c, a)], ['Libro giornale', fogli.giornale(c, a)], ['Situazione contabile', fogli.verifica(c, a)], ['Bilancio', fogli.bilancio(c, a)]].filter(f => f[1].length > 1);
 }
 function chiediEsporta(id) {
   const c = cl(+id), a = String(vista.anno), v = fogliContabilita(c, a), x = fattureDi(c, a).filter(f => !f.annullata).length;

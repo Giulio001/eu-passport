@@ -102,13 +102,13 @@ const Calcoli = (() => {
   }
   const INTEGRAZIONE = /^TD(16|17|18|19|28)$/;
   // Liquidazione per data di registrazione. acquisti: [{ f, detraibile, sospesa }], vendite: { f, imposta }.
-  function liquidazione(anno, periodo, acquisti, vendite, creditoIniziale) {
+  function liquidazione(anno, periodo, acquisti, vendite, creditoIniziale, acconto = 0) {
     const n = periodo === 'mensile' ? 12 : 4, v = Array.from({ length: n }, (_, i) => ({ i, debito: 0, credito: 0 })), pos = d => Math.floor((+d.slice(5, 7) - 1) / (12 / n));
     for (const x of vendite) if (x.data.startsWith(anno + '-')) v[pos(x.data)].debito += x.imposta;
     for (const x of acquisti) if (x.data.startsWith(anno + '-')) v[pos(x.data)].credito += x.imposta;
     let riporto = creditoIniziale;
     for (const p of v) {
-      p.riporto = riporto; const saldo = p.debito - p.credito - riporto;
+      p.riporto = riporto; p.acconto = p.i === n - 1 ? acconto : 0; const saldo = p.debito - p.credito - riporto - p.acconto;
       // I trimestrali per opzione aggiungono l'1%; il quarto trimestre si chiude con la dichiarazione.
       p.interessi = periodo === 'trimestrale' && saldo > 0 && p.i < 3 ? Math.round(saldo / 100) : 0;
       p.saldo = saldo + p.interessi; riporto = saldo < 0 ? -saldo : 0;
@@ -124,7 +124,8 @@ const Calcoli = (() => {
   }
   function csv(testo) {
     testo = testo.replace(/^\uFEFF/, '');
-    const prima = testo.split(/\r?\n/)[0], sep = [';', '\t', ','].sort((a, b) => prima.split(b).length - prima.split(a).length)[0];
+    // Le prime righe di un estratto conto possono non avere separatori: conta quello presente in almeno metà delle righe.
+    const prime = testo.split(/\r?\n/).filter(x => x.trim()).slice(0, 30), sep = [';', '\t'].find(s => prime.filter(r => r.includes(s)).length * 2 >= prime.length && prime.some(r => r.includes(s))) || ',';
     const righe = [[]]; let c = '', q = false;
     for (let i = 0; i < testo.length; i++) {
       const x = testo[i];
