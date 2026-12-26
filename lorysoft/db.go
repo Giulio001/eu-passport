@@ -40,7 +40,7 @@ CREATE TABLE IF NOT EXISTS fatture(
  id INTEGER PRIMARY KEY, cliente_id INTEGER NOT NULL REFERENCES clienti(id) ON DELETE CASCADE, chiave TEXT NOT NULL,
  verso TEXT NOT NULL, tipo TEXT NOT NULL, numero TEXT NOT NULL, data TEXT NOT NULL, controparte TEXT NOT NULL,
  controparte_codice TEXT NOT NULL DEFAULT '', regime_fornitore TEXT NOT NULL DEFAULT '',
- ritenuta INTEGER NOT NULL DEFAULT 0, scadenza TEXT NOT NULL DEFAULT '', modalita TEXT NOT NULL DEFAULT '',
+ ritenuta INTEGER NOT NULL DEFAULT 0, scadenza TEXT NOT NULL DEFAULT '', modalita TEXT NOT NULL DEFAULT '', corretta TEXT NOT NULL DEFAULT '',
  imponibile INTEGER NOT NULL, iva INTEGER NOT NULL, totale INTEGER NOT NULL,
  registrata TEXT NOT NULL, protocollo INTEGER, annullata INTEGER NOT NULL DEFAULT 0, UNIQUE(cliente_id, chiave));
 CREATE TABLE IF NOT EXISTS righe(
@@ -142,7 +142,7 @@ func apri(dir string) (*App, error) {
 	return &App{db: db, dir: dir, esci: make(chan struct{}, 1)}, nil
 }
 
-const versioneDati = 2
+const versioneDati = 3
 
 // dallaVersione contiene le modifiche per portare un archivio esistente alla versione successiva.
 var dallaVersione = map[int]string{
@@ -152,6 +152,7 @@ ALTER TABLE fatture ADD COLUMN modalita TEXT NOT NULL DEFAULT '';
 INSERT INTO aliquote(fattura_id,aliquota,natura_iva,imponibile,imposta)
  SELECT fattura_id,aliquota,natura_iva,sum(importo),CAST(round(sum(importo)*aliquota/100) AS INTEGER) FROM righe
  WHERE fattura_id IN (SELECT id FROM fatture WHERE annullata=0) GROUP BY fattura_id,aliquota,natura_iva;`,
+	2: `ALTER TABLE fatture ADD COLUMN corretta TEXT NOT NULL DEFAULT '';`,
 }
 
 func aggiorna(db *sql.DB) error {

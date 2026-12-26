@@ -16,6 +16,7 @@ Per chiudere usa **Chiudi programma**: chiudere la scheda del browser non basta.
 
 - **Righe delle fatture**: ogni riga ha una natura del costo e un codice IVA. La prima volta il programma li propone e tu confermi; poi li ricorda per il fornitore. Il pagamento si divide da solo tra le nature.
 - **Protocolli**: progressivi per cliente, anno di registrazione e registro (acquisti o vendite), in ordine di data. In **Contabilità → Fatture XML → Numerazione protocolli** indichi il numero di partenza. Eliminando una fattura che non è l'ultima, il suo numero resta come annullato.
+- **Correzioni a mano**: apri una fattura dal suo numero e premi **Correggi**. Il file importato resta conservato: **Torna all'originale** annulla le correzioni. Con **Aggiungi a mano** registri fatture di carta o estere.
 - **Registri e liquidazione IVA**: per data di registrazione, stampabili come prospetti di lavoro. Da verificare prima dell'F24: non considera acconto, pro-rata, IVA per cassa e rinvio dei versamenti minimi.
 - **Ritenute**: lette dalle fatture e calcolate alla data del pagamento, con la scadenza dell'F24 e i totali per la Certificazione Unica.
 - **Costi**: dalla natura derivano percentuale deducibile, limite annuo e obbligo di pagamento tracciabile. Le regole sono in `web/fisco.js`, verificate a dicembre 2026; le modifiche di legge si registrano in Impostazioni con l'anno da cui valgono.

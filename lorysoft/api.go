@@ -18,6 +18,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"time"
@@ -105,8 +106,8 @@ func (a *App) rotte() http.Handler {
 	m.HandleFunc("GET /api/documento/{id}", a.scarica)
 	m.HandleFunc("GET /api/backup", a.backup)
 	m.HandleFunc("POST /api/excel", a.scaricaExcel)
-	m.HandleFunc("GET /api/allegati/{id}", func(w http.ResponseWriter, r *http.Request) {
-		v, err := a.allegati(r.PathValue("id"))
+	m.HandleFunc("GET /api/dettagli/{id}", func(w http.ResponseWriter, r *http.Request) {
+		v, err := a.dettagli(r.PathValue("id"))
 		scrivi(w, v, err)
 	})
 	m.HandleFunc("GET /api/allegato/{id}/{n}", a.scaricaAllegato)
@@ -117,6 +118,8 @@ func (a *App) rotte() http.Handler {
 	m.HandleFunc("POST /api/pagamento", func(w http.ResponseWriter, r *http.Request) { scrivi(w, true, a.blocco(r, "movimenti")) })
 	m.HandleFunc("POST /api/clienti", func(w http.ResponseWriter, r *http.Request) { scrivi(w, true, a.blocco(r, "clienti")) })
 	m.HandleFunc("POST /api/parametro", func(w http.ResponseWriter, r *http.Request) { scrivi(w, true, a.parametro(r)) })
+	m.HandleFunc("POST /api/fattura", func(w http.ResponseWriter, r *http.Request) { v, err := a.scriviFattura(r); scrivi(w, v, err) })
+	m.HandleFunc("POST /api/fattura/{id}/originale", func(w http.ResponseWriter, r *http.Request) { scrivi(w, true, a.tornaOriginale(r.PathValue("id"))) })
 	m.HandleFunc("POST /api/numerazione", func(w http.ResponseWriter, r *http.Request) { scrivi(w, true, a.numerazione(r)) })
 	m.HandleFunc("POST /api/esci", func(w http.ResponseWriter, r *http.Request) {
 		scrivi(w, true, nil)
@@ -310,6 +313,7 @@ type esito struct {
 	Controparte string `json:"controparte"`
 	Cliente     string `json:"cliente"`
 	Totale      int64  `json:"totale"`
+	Avviso      string `json:"avviso"`
 }
 
 var ricevutaSdI = regexp.MustCompile(`(?i)_(metadato|(rc|ns|mc|ne|mt|ec|se|dt|at)_[a-z0-9]{3})\.xml$`)
@@ -407,8 +411,15 @@ func (a *App) importa(r *http.Request) (any, error) {
 	return out, nil
 }
 
-func (a *App) importaXML(nome string, dati []byte, registrata string, prova bool, visti map[string]bool) esito {
-	es := esito{File: nome, Stato: "errore"}
+func (a *App) importaXML(nome string, dati []byte, registrata string, prova bool, visti map[string]bool) (es esito) {
+	es = esito{File: nome, Stato: "errore"}
+	// Un file imprevisto non deve fermare l'importazione degli altri.
+	defer func() {
+		if p := recover(); p != nil {
+			log.Printf("importazione di %s: %v\n%s", nome, p, debug.Stack())
+			es = esito{File: nome, Stato: "errore", Testo: "file non leggibile: conservalo e segnalalo"}
+		}
+	}()
 	ko := func(s string) esito { es.Testo = s; return es }
 	originale := dati
 	dati, err := contenutoFattura(dati)
@@ -425,6 +436,11 @@ func (a *App) importaXML(nome string, dati []byte, registrata string, prova bool
 		es.Numero += fmt.Sprintf(" (+%d)", n)
 		for _, x := range f.Documenti[1:] {
 			es.Totale += x.Totale
+		}
+	}
+	for _, x := range f.Documenti {
+		if x.Avviso != "" {
+			es.Avviso = x.Avviso
 		}
 	}
 	trova := func(p Parte) ([]map[string]any, error) {
@@ -478,7 +494,7 @@ func (a *App) importaXML(nome string, dati []byte, registrata string, prova bool
 			fatto[c["id"]] = true
 			nomi = append(nomi, fmt.Sprint(c["nome"]))
 			for _, d := range f.Documenti {
-				chiave := strings.Join([]string{verso, f.Cedente.Codice(), d.Tipo, d.Numero, d.Data}, "|")
+				chiave := chiaveFattura(verso, f.Cedente.Codice(), d.Tipo, d.Numero, d.Data)
 				if k := fmt.Sprint(c["id"], "|", chiave); prova {
 					if visti[k] {
 						doppie++
@@ -503,15 +519,8 @@ func (a *App) importaXML(nome string, dati []byte, registrata string, prova bool
 							return err
 						}
 					}
-					for _, q := range d.Aliquote {
-						if _, err := tx.Exec("INSERT INTO aliquote(fattura_id,aliquota,natura_iva,imponibile,imposta,esigibilita) VALUES(?,?,?,?,?,?)", id, q.Aliquota, q.NaturaIVA, q.Imponibile, q.Imposta, q.Esigibilita); err != nil {
-							return err
-						}
-					}
-					for _, r := range d.Righe {
-						if _, err := tx.Exec("INSERT INTO righe(fattura_id,chiave,descrizione,importo,aliquota,natura_iva) VALUES(?,?,?,?,?,?)", id, chiaveRiga(r.Descrizione), r.Descrizione, r.Importo, r.Aliquota, r.NaturaIVA); err != nil {
-							return err
-						}
+					if err := inserisciVoci(tx, id, d); err != nil {
+						return err
 					}
 				} else {
 					doppie++

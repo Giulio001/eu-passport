@@ -112,7 +112,7 @@ func TestOriginaliEAllegati(t *testing.T) {
 	if b := p.ok("GET", "/api/originale/1", ""); !bytes.Equal(b, x) {
 		t.Error("il file originale non è identico")
 	}
-	if b := p.ok("GET", "/api/allegati/1", ""); !strings.Contains(string(b), `"copia.pdf"`) {
+	if b := p.ok("GET", "/api/dettagli/1", ""); !strings.Contains(string(b), `"copia.pdf"`) {
 		t.Errorf("%s", b)
 	}
 	for n, v := range map[string]string{"0": "inline; filename=copia.pdf", "1": "attachment; filename=x.html"} {
@@ -169,7 +169,7 @@ func TestAggiornamento(t *testing.T) {
 	}
 	defer db.Close()
 	db.SetMaxOpenConns(1)
-	v1 := strings.Replace(schema, "\n ritenuta INTEGER NOT NULL DEFAULT 0, scadenza TEXT NOT NULL DEFAULT '', modalita TEXT NOT NULL DEFAULT '',", "", 1)
+	v1 := strings.Replace(schema, "\n ritenuta INTEGER NOT NULL DEFAULT 0, scadenza TEXT NOT NULL DEFAULT '', modalita TEXT NOT NULL DEFAULT '', corretta TEXT NOT NULL DEFAULT '',", "", 1)
 	if v1 == schema {
 		t.Fatal("schema cambiato: aggiornare il test")
 	}
@@ -194,5 +194,102 @@ func TestAggiornamento(t *testing.T) {
 	db.Exec("PRAGMA user_version=99")
 	if aggiorna(db) == nil {
 		t.Error("aperto un archivio più recente")
+	}
+}
+
+func TestDettagli(t *testing.T) {
+	x := strings.NewReplacer("<Numero>15/A</Numero>", `<Numero>15/A</Numero><DatiBollo><BolloVirtuale>SI</BolloVirtuale><ImportoBollo>2.00</ImportoBollo></DatiBollo><DatiCassaPrevidenziale><TipoCassa>TC01</TipoCassa><AlCassa>4.00</AlCassa><ImportoContributoCassa>4.00</ImportoContributoCassa></DatiCassaPrevidenziale><ImportoTotaleDocumento>150.00</ImportoTotaleDocumento><Causale>uno</Causale><Causale>due</Causale>`,
+		"<Descrizione>Guanti  monouso</Descrizione>", "<Descrizione>Guanti</Descrizione><Quantita>10.00</Quantita><PrezzoUnitario>10.01</PrezzoUnitario>",
+		"</DatiBeniServizi>", `</DatiBeniServizi><DatiPagamento><DettaglioPagamento><ModalitaPagamento>MP05</ModalitaPagamento><ImportoPagamento>75.00</ImportoPagamento><IBAN>IT60X0542811101000000123456</IBAN></DettaglioPagamento><DettaglioPagamento><ImportoPagamento>75.00</ImportoPagamento></DettaglioPagamento></DatiPagamento>`).Replace(string(xmlDi("TD01", "UTF-8", "à")))
+	d, err := leggiDettagli([]byte(x))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := d.Corpi[0]; c.Bollo != "2.00" || len(c.Causali) != 2 || c.Casse[0].Importo != "4.00" || c.Righe[0].Quantita != "10.00" || len(c.Rate) != 2 || c.Rate[0].IBAN != "IT60X0542811101000000123456" {
+		t.Errorf("%+v", c)
+	}
+	f, err := leggiFattura([]byte(x))
+	if err != nil || f.Documenti[0].Avviso == "" {
+		t.Error("totale incongruente non segnalato", err)
+	}
+}
+
+// Nessun contenuto deve bloccare il programma, e i totali letti devono restare coerenti.
+func FuzzFattura(f *testing.F) {
+	f.Add(xmlDi("TD01", "UTF-8", "à"))
+	f.Add(xmlDi("TD04", "windows-1252", "\xe0"))
+	f.Add([]byte(strings.Replace(xmlSemplice, "%IVA%", "<Imposta>10.00</Imposta>", 1)))
+	f.Add([]byte("\xff\xfe<\x00"))
+	f.Fuzz(func(t *testing.T, b []byte) {
+		leggiDettagli(b)
+		dati, err := contenutoFattura(b)
+		if err != nil {
+			return
+		}
+		x, err := leggiFattura(dati)
+		if err != nil {
+			return
+		}
+		for _, d := range x.Documenti {
+			var i, v int64
+			for _, a := range d.Aliquote {
+				i, v = i+a.Imponibile, v+a.Imposta
+			}
+			if len(d.Righe) == 0 || !dataValida(d.Data) || (d.Tipo != "TD04" && d.Tipo != "TD08" && (i != d.Imponibile || v != d.IVA)) {
+				t.Errorf("incoerente: %+v", d)
+			}
+		}
+	})
+}
+
+func TestCorrezioni(t *testing.T) {
+	p, a := nuova(t, t.TempDir())
+	defer a.db.Close()
+	defer p.srv.Close()
+	p.ok("POST", "/api/accesso", `{"password":"una frase lunga"}`)
+	p.ok("POST", "/api/dati/clienti", `{"tipo":"ditta","nome":"Verdi","piva":"12345678903"}`)
+	x := xmlDi("TD01", "UTF-8", "à")
+	p.file("/api/importa", "a.xml", x, "registrata", "2026-03-10")
+	p.ok("POST", "/api/associa", `{"fattura_id":1,"ricorda":"una","righe":[{"id":1,"natura":"materiali","codice_iva":""},{"id":2,"natura":"laboratorio","codice_iva":""}]}`)
+	corpo := func(id, tipo, numero, registrata, righe string) string {
+		return `{"id":` + id + `,"cliente_id":1,"verso":"ricevuta","tipo":"` + tipo + `","numero":"` + numero + `","data":"2026-03-01","registrata":"` + registrata + `","controparte":"Nuovo nome","controparte_codice":" it123 ","totale":12200,"ritenuta":0,"righe":` + righe + `,"aliquote":[{"aliquota":22,"natura_iva":"","imponibile":10000,"imposta":2200}]}`
+	}
+	valgono := func(q, v string) {
+		t.Helper()
+		var g string
+		if err := a.db.QueryRow(q).Scan(&g); err != nil || g != v {
+			t.Errorf("%s: %q invece di %q (%v)", q, g, v, err)
+		}
+	}
+	const stato = "SELECT numero||' '||imponibile||' '||iva||' '||totale||' '||(SELECT group_concat(natura||importo) FROM righe WHERE fattura_id=f.id) FROM fatture f WHERE id="
+	p.ok("POST", "/api/fattura", corpo("1", "TD01", "16", "2026-03-10", `[{"id":1,"descrizione":"Guanti","importo":10000,"aliquota":22}]`))
+	valgono(stato+"1", "16 10000 2200 12200 materiali10000")
+	// Il file resta riconosciuto anche se il numero è stato corretto.
+	if _, b := p.file("/api/importa", "a.xml", x, "prova", "1"); !strings.Contains(string(b), `"stato":"presente"`) {
+		t.Errorf("%s", b)
+	}
+	riga := `[{"id":0,"descrizione":"Carta","importo":10000,"aliquota":22}]`
+	p.ok("POST", "/api/fattura", corpo("0", "TD04", "7", "2026-03-20", riga))
+	valgono(stato+"2", "7 -10000 -2200 -12200 -10000")
+	valgono("SELECT protocollo FROM fatture WHERE id=2", "2")
+	for nome, c := range map[string]string{
+		"doppia":                      corpo("0", "TD04", "7", "2026-03-20", riga),
+		"registrata prima":            corpo("0", "TD01", "8", "2026-03-15", riga),
+		"protocolli fuori ordine":     corpo("1", "TD01", "16", "2026-03-25", riga),
+		"altro anno":                  corpo("1", "TD01", "16", "2027-03-25", riga),
+		"registrata prima della data": corpo("1", "TD01", "16", "2026-02-01", riga),
+		"senza righe":                 corpo("1", "TD01", "16", "2026-03-10", "[]"),
+		"riga di un'altra fattura":    corpo("1", "TD01", "16", "2026-03-10", `[{"id":3,"descrizione":"x","importo":1,"aliquota":22}]`),
+	} {
+		if s, b := p.json("POST", "/api/fattura", c); s != 400 {
+			t.Errorf("%s: accettata %s", nome, b)
+		}
+	}
+	valgono(stato+"1", "16 10000 2200 12200 materiali10000")
+	p.ok("POST", "/api/fattura/1/originale", "")
+	valgono(stato+"1", "15/A 15010 2402 17412 10010,5000")
+	valgono("SELECT corretta||controparte||registrata FROM fatture WHERE id=1", "Forniture Città Srl2026-03-10")
+	if s, _ := p.json("POST", "/api/fattura/2/originale", ""); s != 400 {
+		t.Error("una fattura scritta a mano non ha originale")
 	}
 }

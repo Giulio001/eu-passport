@@ -87,6 +87,7 @@ type Documento struct {
 	Righe                   []Riga
 	Aliquote                []Aliquota
 	Imponibile, IVA, Totale int64
+	Avviso                  string // incongruenza da far controllare
 }
 
 type Fattura struct {
@@ -180,6 +181,10 @@ func leggiFattura(dati []byte) (*Fattura, error) {
 			t, err := centesimi(c.Totale)
 			if err != nil {
 				return nil, err
+			}
+			// Il totale può comprendere bollo e arrotondamento, quindi si tollera una piccola differenza.
+			if diff := abs(abs(t) - abs(d.Totale)); diff > 210 {
+				d.Avviso = "il totale scritto nel file non corrisponde a imponibile più IVA"
 			}
 			d.Totale = t
 		}

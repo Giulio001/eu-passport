@@ -6,7 +6,6 @@ import (
 	"compress/gzip"
 	"database/sql"
 	"encoding/base64"
-	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
@@ -110,7 +109,17 @@ type allegato struct {
 	Dati    string `xml:"Attachment" json:"-"`
 }
 
-func (a *App) allegati(id string) ([]allegato, error) {
+// pulito toglie i percorsi dal nome e aggiunge l'estensione se manca.
+func (e allegato) pulito() allegato {
+	e.Nome = filepath.Base(strings.ReplaceAll(strings.TrimSpace(e.Nome), `\`, "/"))
+	if f := strings.ToLower(strings.TrimSpace(e.Formato)); filepath.Ext(e.Nome) == "" && f != "" && len(f) < 6 {
+		e.Nome += "." + f
+	}
+	return e
+}
+
+// dettagli rilegge la fattura dal file originale; nil se il file non è stato conservato.
+func (a *App) dettagli(id string) (*dettagli, error) {
 	_, dati, err := a.originale(id)
 	if errors.As(err, &errUtente{}) {
 		return nil, nil
@@ -118,34 +127,15 @@ func (a *App) allegati(id string) ([]allegato, error) {
 	if err != nil {
 		return nil, err
 	}
-	if dati, err = contenutoFattura(dati); err != nil {
-		return nil, err
-	}
-	var x struct {
-		Corpi []struct {
-			Allegati []allegato `xml:"Allegati"`
-		} `xml:"FatturaElettronicaBody"`
-	}
-	dec := xml.NewDecoder(bytes.NewReader(pulisciXML(dati)))
-	dec.CharsetReader = giaUTF8
-	if err := dec.Decode(&x); err != nil {
-		return nil, err
-	}
-	out := []allegato{}
-	for _, c := range x.Corpi {
-		for _, e := range c.Allegati {
-			e.Nome = filepath.Base(strings.ReplaceAll(strings.TrimSpace(e.Nome), `\`, "/"))
-			if f := strings.ToLower(strings.TrimSpace(e.Formato)); filepath.Ext(e.Nome) == "" && f != "" && len(f) < 6 {
-				e.Nome += "." + f
-			}
-			out = append(out, e)
-		}
-	}
-	return out, nil
+	return leggiDettagli(dati)
 }
 
 func (a *App) scaricaAllegato(w http.ResponseWriter, r *http.Request) {
-	v, err := a.allegati(r.PathValue("id"))
+	d, err := a.dettagli(r.PathValue("id"))
+	var v []allegato
+	if d != nil {
+		v = d.Allegati
+	}
 	n, e := strconv.Atoi(r.PathValue("n"))
 	if err != nil || e != nil || n < 0 || n >= len(v) {
 		http.NotFound(w, r)
