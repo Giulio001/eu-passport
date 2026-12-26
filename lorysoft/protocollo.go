@@ -106,8 +106,13 @@ func (a *App) togliFattura(id string) (string, error) {
 		return "", err
 	}
 	// La chiave cambia per permettere di importare di nuovo lo stesso file.
-	if _, err := tx.Exec("UPDATE fatture SET annullata=1,imponibile=0,iva=0,totale=0,chiave=chiave||'|annullata|'||id WHERE id=? AND annullata=0", id); err != nil {
+	if _, err := tx.Exec("UPDATE fatture SET annullata=1,imponibile=0,iva=0,totale=0,ritenuta=0,chiave=chiave||'|annullata|'||id WHERE id=? AND annullata=0", id); err != nil {
 		return "", err
+	}
+	for _, t := range []string{"aliquote", "originali"} {
+		if _, err := tx.Exec("DELETE FROM "+t+" WHERE fattura_id=?", id); err != nil {
+			return "", err
+		}
 	}
 	return "annullata", tx.Commit()
 }

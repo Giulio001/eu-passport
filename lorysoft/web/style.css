@@ -44,3 +44,6 @@ figcaption{display:flex;gap:18px;margin-top:8px}figcaption i{display:inline-bloc
 #suggerimento{position:fixed;z-index:20;pointer-events:none;white-space:pre-line;background:#fff;border:1px solid #9fb0ac;border-radius:7px;padding:8px 12px;box-shadow:0 4px 14px #0003;font-size:15px}code{background:#e9edeb;padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
 dialog.larga{width:min(1120px,96vw)}
 [data-nota]{white-space:pre-line}dialog.larga td select{min-width:190px}
+.solo-stampa{display:none}.lista li>span{flex:1}
+@media print{.solo-stampa{display:block}details,#messaggi,.link{text-decoration:none}details{display:none}body{background:#fff;font-size:12px}th,td{padding:4px 6px 4px 0}tr{break-inside:avoid}thead{display:table-header-group}}
+dialog a{color:inherit;text-underline-offset:3px}dialog .tab+dl.dati{margin-top:18px}

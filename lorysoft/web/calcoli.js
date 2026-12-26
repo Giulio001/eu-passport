@@ -77,13 +77,45 @@ const Calcoli = (() => {
     const s = sanitarie.filter(x => x.data.startsWith(anno + '-')), i = somma(s, x => x.imponibile), t = i + somma(s, x => x.esente);
     return t ? Math.max(0, Math.ceil(i / t * 100 - .5)) : 0;
   }
-  function trimestriIVA(anno, fatture) {
-    const t = [1, 2, 3, 4].map(n => ({ n, vendite: 0, acquisti: 0 })); let escluse = 0;
-    for (const f of fatture) if (f.data.startsWith(anno + '-')) {
-      if (/^TD(16|17|18|19|28)$/.test(f.tipo)) { escluse++; continue; }
-      t[Math.floor((+f.data.slice(5, 7) - 1) / 3)][f.verso === 'emessa' ? 'vendite' : 'acquisti'] += f.iva;
+  function lavorativo(d) {
+    const x = new Date(d + 'T00:00:00Z'), iso = v => v.toISOString().slice(0, 10), a = x.getUTCFullYear();
+    const b = Math.floor(a / 100), c = a % 100, h = (19 * (a % 19) + b - Math.floor(b / 4) - Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3) + 15) % 30;
+    const l = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - h - c % 4) % 7, m = Math.floor((a % 19 + 11 * h + 22 * l) / 451), n = h + l - 7 * m + 114;
+    const pasquetta = iso(new Date(Date.UTC(a, Math.floor(n / 31) - 1, n % 31 + 2)));
+    const fisse = ['01-01', '01-06', '04-25', '05-01', '06-02', '08-15', '11-01', '12-08', '12-25', '12-26', ...(a >= 2026 ? ['10-04'] : [])];
+    while ([0, 6].includes(x.getUTCDay()) || fisse.includes(iso(x).slice(5)) || iso(x) === pasquetta) x.setUTCDate(x.getUTCDate() + 1);
+    return iso(x);
+  }
+  // Il 16 del mese dopo il periodo indicato (20 in agosto).
+  function versamento(periodo) { const [a, m] = periodo.split('-').map(Number), y = m === 12 ? a + 1 : a, n = m % 12 + 1; return lavorativo(`${y}-${String(n).padStart(2, '0')}-${n === 8 ? 20 : 16}`); }
+  // Ritenute per data di pagamento, proporzionali alla parte di fattura pagata.
+  function ritenute(anno, fatture, movimenti) {
+    const f = new Map(fatture.filter(x => x.ritenuta && x.verso === 'ricevuta').map(x => [x.id, x])), g = {}, usate = {}, pagate = {};
+    for (const m of [...movimenti].filter(m => f.has(m.fattura_id)).sort((a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : a.id - b.id)) {
+      const x = f.get(m.fattura_id); pagate[x.id] = (pagate[x.id] || 0) + m.importo;
+      // Si calcola sul totale pagato finora: i centesimi non si perdono tra più pagamenti.
+      const finora = Math.round(x.ritenuta * pagate[x.id] / x.totale), q = finora - (usate[x.id] || 0); usate[x.id] = finora;
+      if (!m.data.startsWith(anno + '-')) continue;
+      const k = m.data.slice(0, 7) + '|' + x.id, e = g[k] ??= { periodo: m.data.slice(0, 7), fattura: x, pagato: 0, ritenuta: 0 }; e.pagato += m.importo; e.ritenuta += q;
     }
-    return { t, escluse };
+    return Object.values(g).filter(e => e.ritenuta).sort((a, b) => a.periodo.localeCompare(b.periodo));
+  }
+  const INTEGRAZIONE = /^TD(16|17|18|19|28)$/;
+  // Liquidazione per data di registrazione. acquisti: [{ f, detraibile, sospesa }], vendite: { f, imposta }.
+  function liquidazione(anno, periodo, acquisti, vendite, creditoIniziale) {
+    const n = periodo === 'mensile' ? 12 : 4, v = Array.from({ length: n }, (_, i) => ({ i, debito: 0, credito: 0 })), pos = d => Math.floor((+d.slice(5, 7) - 1) / (12 / n));
+    for (const x of vendite) if (x.data.startsWith(anno + '-')) v[pos(x.data)].debito += x.imposta;
+    for (const x of acquisti) if (x.data.startsWith(anno + '-')) v[pos(x.data)].credito += x.imposta;
+    let riporto = creditoIniziale;
+    for (const p of v) {
+      p.riporto = riporto; const saldo = p.debito - p.credito - riporto;
+      // I trimestrali per opzione aggiungono l'1%; il quarto trimestre si chiude con la dichiarazione.
+      p.interessi = periodo === 'trimestrale' && saldo > 0 && p.i < 3 ? Math.round(saldo / 100) : 0;
+      p.saldo = saldo + p.interessi; riporto = saldo < 0 ? -saldo : 0;
+      const mese = String((p.i + 1) * (12 / n)).padStart(2, '0');
+      p.entro = periodo === 'mensile' ? versamento(`${anno}-${mese}`) : p.i === 3 ? lavorativo(`${+anno + 1}-03-16`) : p.i === 1 ? versamento(`${anno}-07`) : versamento(`${anno}-${String(+mese + 1).padStart(2, '0')}`);
+    }
+    return v;
   }
   // Aggiunge mesi senza scavalcare la fine del mese (31/01 + 1 = 28/02).
   function piuMesi(d, n) {
@@ -111,6 +143,6 @@ const Calcoli = (() => {
     const d = new Date(iso + 'T00:00:00Z');
     return /^\d{4}-\d\d-\d\d$/.test(iso) && !isNaN(d) && d.toISOString().slice(0, 10) === iso ? iso : null;
   }
-  return { somma, euroInCent, numero, pivaValida, cfValido, parcella, netto, quota, quotaDeducibile, riepilogo, proRata, trimestriIVA, piuMesi, csv, dataISO };
+  return { somma, euroInCent, numero, pivaValida, cfValido, parcella, netto, quota, quotaDeducibile, riepilogo, proRata, lavorativo, versamento, ritenute, INTEGRAZIONE, liquidazione, piuMesi, csv, dataISO };
 })();
 if (typeof module !== 'undefined') module.exports = Calcoli;

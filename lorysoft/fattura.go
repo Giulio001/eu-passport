@@ -5,7 +5,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
-	"io"
+	"math"
 	"math/big"
 	"strconv"
 	"strings"
@@ -50,9 +50,20 @@ type xmlFattura struct {
 			Aliquota    string `xml:"AliquotaIVA"`
 			Natura      string `xml:"Natura"`
 		} `xml:"DatiBeniServizi>DettaglioLinee"`
+		Ritenute []struct {
+			Tipo    string `xml:"TipoRitenuta"`
+			Importo string `xml:"ImportoRitenuta"`
+		} `xml:"DatiGenerali>DatiGeneraliDocumento>DatiRitenuta"`
+		Pagamenti []struct {
+			Modalita string `xml:"ModalitaPagamento"`
+			Scadenza string `xml:"DataScadenzaPagamento"`
+		} `xml:"DatiPagamento>DettaglioPagamento"`
 		Riepilogo []struct {
-			Imponibile string `xml:"ImponibileImporto"`
-			Imposta    string `xml:"Imposta"`
+			Aliquota    string `xml:"AliquotaIVA"`
+			Natura      string `xml:"Natura"`
+			Esigibilita string `xml:"EsigibilitaIVA"`
+			Imponibile  string `xml:"ImponibileImporto"`
+			Imposta     string `xml:"Imposta"`
 		} `xml:"DatiBeniServizi>DatiRiepilogo"`
 	} `xml:"FatturaElettronicaBody"`
 }
@@ -63,9 +74,18 @@ type Riga struct {
 	Aliquota               float64
 }
 
+type Aliquota struct {
+	Aliquota               float64
+	NaturaIVA, Esigibilita string
+	Imponibile, Imposta    int64
+}
+
 type Documento struct {
 	Tipo, Data, Numero      string
+	Ritenuta                int64 // solo ritenute d'acconto (RT01, RT02), non contributi
+	Scadenza, Modalita      string
 	Righe                   []Riga
+	Aliquote                []Aliquota
 	Imponibile, IVA, Totale int64
 }
 
@@ -79,6 +99,9 @@ func norm(s string) string { return strings.ToUpper(strings.Join(strings.Fields(
 // centesimi converte un importo decimale XML senza passare dai float.
 func centesimi(s string) (int64, error) {
 	s = strings.TrimSpace(s)
+	if !strings.Contains(s, ".") { // qualche programma scrive la virgola al posto del punto
+		s = strings.Replace(s, ",", ".", 1)
+	}
 	r, ok := new(big.Rat).SetString(s)
 	if !ok || strings.ContainsAny(s, "/eE") {
 		return 0, fmt.Errorf("importo non valido: %q", s)
@@ -97,30 +120,15 @@ func centesimi(s string) (int64, error) {
 }
 
 func leggiFattura(dati []byte) (*Fattura, error) {
+	dati = pulisciXML(dati)
 	dec := xml.NewDecoder(bytes.NewReader(dati))
-	dec.CharsetReader = func(nome string, r io.Reader) (io.Reader, error) {
-		switch strings.ToLower(nome) {
-		case "utf-8", "us-ascii":
-			return r, nil
-		case "iso-8859-1", "iso-8859-15", "windows-1252", "latin1":
-			b, err := io.ReadAll(r)
-			if err != nil {
-				return nil, err
-			}
-			runes := make([]rune, len(b))
-			for i, c := range b {
-				runes[i] = rune(c)
-			}
-			return strings.NewReader(string(runes)), nil
-		}
-		return nil, fmt.Errorf("codifica %s non supportata", nome)
-	}
+	dec.CharsetReader = giaUTF8
 	var x xmlFattura
 	if err := dec.Decode(&x); err != nil {
 		return nil, errors.New("il file XML non è leggibile o è danneggiato")
 	}
 	if x.XMLName.Local == "FatturaElettronicaSemplificata" || strings.HasPrefix(x.Versione, "FSM") {
-		return nil, errors.New("fattura semplificata: formato non ancora supportato")
+		return leggiSemplificata(dati)
 	}
 	if x.XMLName.Local != "FatturaElettronica" || len(x.Corpi) == 0 {
 		return nil, errors.New("non è una fattura elettronica")
@@ -139,9 +147,9 @@ func leggiFattura(dati []byte) (*Fattura, error) {
 			if err != nil {
 				return nil, err
 			}
-			q, err := strconv.ParseFloat(strings.TrimSpace(x.Aliquota), 64)
-			if err != nil || !(q >= 0 && q <= 100) {
-				return nil, errors.New("aliquota IVA di una riga non valida")
+			q, err := percento(x.Aliquota)
+			if err != nil {
+				return nil, err
 			}
 			if i != 0 { // le righe a zero sono solo descrittive
 				d.Righe = append(d.Righe, Riga{strings.Join(strings.Fields(x.Descrizione), " "), strings.TrimSpace(x.Natura), i, q})
@@ -158,6 +166,14 @@ func leggiFattura(dati []byte) (*Fattura, error) {
 			}
 			d.Imponibile += i
 			d.IVA += v
+			q, err := percento(r.Aliquota)
+			if err != nil {
+				return nil, err
+			}
+			if q == 0 && v != 0 && i != 0 { // manca l'aliquota ma c'è l'imposta
+				q = math.Round(math.Abs(float64(v)/float64(i)) * 100)
+			}
+			d.Aliquote = append(d.Aliquote, Aliquota{q, strings.TrimSpace(r.Natura), strings.TrimSpace(r.Esigibilita), i, v})
 		}
 		d.Totale = d.Imponibile + d.IVA
 		if strings.TrimSpace(c.Totale) != "" {
@@ -167,9 +183,36 @@ func leggiFattura(dati []byte) (*Fattura, error) {
 			}
 			d.Totale = t
 		}
+		for _, r := range c.Ritenute {
+			if r.Tipo == "RT01" || r.Tipo == "RT02" {
+				i, err := centesimi(r.Importo)
+				if err != nil {
+					return nil, err
+				}
+				d.Ritenuta += i
+			}
+		}
+		for _, p := range c.Pagamenti {
+			s := strings.TrimSpace(p.Scadenza)
+			if len(s) > 10 {
+				s = s[:10]
+			}
+			if dataValida(s) && (d.Scadenza == "" || s < d.Scadenza) {
+				d.Scadenza = s
+			}
+			if d.Modalita == "" {
+				d.Modalita = strings.TrimSpace(p.Modalita)
+			}
+		}
 		// Le note di credito riducono i totali, qualunque segno abbia usato chi le ha emesse.
 		if d.Tipo == "TD04" || d.Tipo == "TD08" {
 			d.Imponibile, d.IVA, d.Totale = -abs(d.Imponibile), -abs(d.IVA), -abs(d.Totale)
+			d.Ritenuta = -abs(d.Ritenuta)
+			if s := sommaAliquote(d.Aliquote); s > 0 {
+				for i := range d.Aliquote {
+					d.Aliquote[i].Imponibile, d.Aliquote[i].Imposta = -d.Aliquote[i].Imponibile, -d.Aliquote[i].Imposta
+				}
+			}
 			somma := int64(0)
 			for _, r := range d.Righe {
 				somma += r.Importo
@@ -182,6 +225,98 @@ func leggiFattura(dati []byte) (*Fattura, error) {
 		}
 		if len(d.Righe) == 0 {
 			d.Righe = []Riga{{"Fattura " + d.Numero, "", d.Totale, 0}}
+		}
+		f.Documenti = append(f.Documenti, d)
+	}
+	return f, nil
+}
+
+func percento(s string) (float64, error) {
+	s = strings.Replace(strings.TrimSpace(s), ",", ".", 1)
+	if s == "" {
+		return 0, nil
+	}
+	q, err := strconv.ParseFloat(s, 64)
+	if err != nil || !(q >= 0 && q <= 100) {
+		return 0, errors.New("aliquota IVA non valida")
+	}
+	return q, nil
+}
+
+func sommaAliquote(v []Aliquota) (t int64) {
+	for _, a := range v {
+		t += a.Imponibile + a.Imposta
+	}
+	return
+}
+
+type parteSemplice struct {
+	PIVA    string `xml:"IdFiscaleIVA>IdCodice"`
+	CF      string `xml:"CodiceFiscale"`
+	Azienda string `xml:"Denominazione"`
+	Nome    string `xml:"Nome"`
+	Cognome string `xml:"Cognome"`
+	Regime  string `xml:"RegimeFiscale"`
+}
+
+// leggiSemplificata legge il tracciato FSM10, dove gli importi comprendono già l'IVA.
+func leggiSemplificata(dati []byte) (*Fattura, error) {
+	var x struct {
+		Cedente parteSemplice `xml:"FatturaElettronicaHeader>CedentePrestatore"`
+		Codici  parteSemplice `xml:"FatturaElettronicaHeader>CessionarioCommittente>IdentificativiFiscali"`
+		Altri   parteSemplice `xml:"FatturaElettronicaHeader>CessionarioCommittente>AltriDatiIdentificativi"`
+		Corpi   []struct {
+			Tipo   string `xml:"DatiGenerali>DatiGeneraliDocumento>TipoDocumento"`
+			Data   string `xml:"DatiGenerali>DatiGeneraliDocumento>Data"`
+			Numero string `xml:"DatiGenerali>DatiGeneraliDocumento>Numero"`
+			Beni   []struct {
+				Descrizione string `xml:"Descrizione"`
+				Importo     string `xml:"Importo"`
+				Imposta     string `xml:"DatiIVA>Imposta"`
+				Aliquota    string `xml:"DatiIVA>Aliquota"`
+				Natura      string `xml:"Natura"`
+			} `xml:"DatiBeniServizi"`
+		} `xml:"FatturaElettronicaBody"`
+	}
+	dec := xml.NewDecoder(bytes.NewReader(dati))
+	dec.CharsetReader = giaUTF8
+	if err := dec.Decode(&x); err != nil || len(x.Corpi) == 0 {
+		return nil, errors.New("fattura semplificata non leggibile")
+	}
+	f := &Fattura{Cedente: Parte{PIVA: x.Cedente.PIVA, CF: x.Cedente.CF, Regime: x.Cedente.Regime, Azienda: x.Cedente.Azienda, Nome: x.Cedente.Nome, Cognome: x.Cedente.Cognome},
+		Cessionario: Parte{PIVA: x.Codici.PIVA, CF: x.Codici.CF, Azienda: x.Altri.Azienda, Nome: x.Altri.Nome, Cognome: x.Altri.Cognome}}
+	for _, c := range x.Corpi {
+		d := Documento{Tipo: strings.TrimSpace(c.Tipo), Numero: strings.TrimSpace(c.Numero), Data: strings.TrimSpace(c.Data)}
+		if !dataValida(d.Data) || d.Numero == "" || len(c.Beni) == 0 {
+			return nil, errors.New("fattura semplificata incompleta")
+		}
+		for _, b := range c.Beni {
+			lordo, err := centesimi(b.Importo)
+			if err != nil {
+				return nil, err
+			}
+			var q float64
+			var iva int64
+			if strings.TrimSpace(b.Aliquota) != "" {
+				if q, err = percento(b.Aliquota); err != nil {
+					return nil, err
+				}
+				iva = int64(math.Round(float64(lordo) * q / (100 + q)))
+			}
+			if strings.TrimSpace(b.Imposta) != "" {
+				if iva, err = centesimi(b.Imposta); err != nil {
+					return nil, err
+				}
+				if q == 0 && lordo != iva { // è indicata solo l'imposta: si ricava l'aliquota
+					q = math.Round(float64(iva) / float64(lordo-iva) * 100)
+				}
+			}
+			if d.Tipo == "TD08" {
+				lordo, iva = -abs(lordo), -abs(iva)
+			}
+			d.Imponibile, d.IVA, d.Totale = d.Imponibile+lordo-iva, d.IVA+iva, d.Totale+lordo
+			d.Righe = append(d.Righe, Riga{strings.Join(strings.Fields(b.Descrizione), " "), strings.TrimSpace(b.Natura), lordo - iva, q})
+			d.Aliquote = append(d.Aliquote, Aliquota{q, strings.TrimSpace(b.Natura), "", lordo - iva, iva})
 		}
 		f.Documenti = append(f.Documenti, d)
 	}

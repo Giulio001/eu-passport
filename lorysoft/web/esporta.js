@@ -1,0 +1,82 @@
+'use strict';
+// Esportazioni in Excel. Ogni foglio è una tabella: la prima riga contiene i titoli.
+const E = n => ({ e: n || 0 }), G = d => d ? { d } : '', si = v => v ? 'Sì' : '';
+async function scaricaExcel(nome, fogli) {
+  const r = await fetch('/api/excel', { method: 'POST', headers: { 'X-Gestionale': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(fogli.map(([n, righe]) => ({ nome: n, righe }))) }).catch(() => { throw Error('Il programma è chiuso. Riaprilo con un doppio clic.'); });
+  if (!r.ok) throw Error((await r.json().catch(() => ({}))).errore || 'Esportazione non riuscita');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[\\/:*?"<>|]/g, '-') + '.xlsx'; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  messaggio('File Excel pronto nella cartella Download');
+}
+const TIPODOC = { TD01: 'Fattura', TD02: 'Acconto su fattura', TD03: 'Acconto su parcella', TD04: 'Nota di credito', TD05: 'Nota di debito', TD06: 'Parcella', TD07: 'Fattura semplificata', TD08: 'Nota di credito semplificata', TD09: 'Nota di debito semplificata', TD16: 'Integrazione reverse charge interno', TD17: 'Integrazione servizi dall’estero', TD18: 'Integrazione beni intra UE', TD19: 'Integrazione beni art. 17', TD20: 'Autofattura per regolarizzazione', TD24: 'Fattura differita', TD25: 'Fattura differita', TD26: 'Cessione beni ammortizzabili', TD27: 'Autoconsumo', TD28: 'Acquisti da San Marino' };
+const fattureDi = (c, a) => di('fatture', c.id).filter(f => f.registrata.startsWith(a)).sort((x, y) => x.verso.localeCompare(y.verso) || x.protocollo - y.protocollo);
+const codiceConto = k => conti_()[k] || '', nomeNatura = k => k ? F.NATURE[k]?.n || k : '';
+
+// Una voce per aliquota, usata sia dal registro a video sia da quello in Excel.
+function vociRegistro(c, reg, nel) {
+  const v = di('fatture', c.id).filter(f => (f.verso === reg || (reg === 'emessa' && f.verso === 'ricevuta' && C.INTEGRAZIONE.test(f.tipo))) && nel(f.registrata)).sort((x, y) => x.verso === y.verso ? x.registrata.slice(0, 4).localeCompare(y.registrata.slice(0, 4)) || x.protocollo - y.protocollo : x.verso === 'emessa' ? -1 : 1);
+  const paz = reg === 'emessa' ? di('sanitarie', c.id).filter(s => nel(s.data)).sort(perData) : [];
+  const vuota = [{ aliquota: 0, natura_iva: '', imponibile: 0, imposta: 0 }];
+  return [...v.map(f => ({ prot: f.verso === reg ? String(f.protocollo) : 'Int. ' + f.protocollo, registrata: f.registrata, numero: f.numero, data: f.data, nome: f.controparte, codice: f.controparte_codice, annullata: f.annullata, aliquote: f.annullata ? vuota : X.aliquote.get(f.id) || vuota })),
+    ...paz.map(s => ({ prot: s.numero, registrata: s.data, numero: s.numero, data: s.data, nome: s.paziente || 'Paziente', codice: '', annullata: 0, aliquote: [s.esente && { aliquota: 0, natura_iva: 'N4', imponibile: s.esente, imposta: 0 }, s.imponibile && { aliquota: Math.round(s.iva / s.imponibile * 100), natura_iva: '', imponibile: s.imponibile, imposta: s.iva }].filter(Boolean) }))];
+}
+const fogli = {
+  fatture: (c, a) => [['Registro', 'Protocollo', 'Registrata il', 'Tipo', 'Numero', 'Data', 'Fornitore o cliente', 'P. IVA o C.F.', 'Imponibile', 'IVA', 'Totale', 'Ritenuta', 'Scadenza', 'Da saldare', 'Annullata'],
+    ...fattureDi(c, a).map(f => [REGISTRO[f.verso], f.protocollo, G(f.registrata), TIPODOC[f.tipo] || f.tipo, f.numero, G(f.data), f.controparte, f.controparte_codice, E(f.imponibile), E(f.iva), E(f.totale), E(f.ritenuta), G(f.scadenza), E(f.annullata ? 0 : residuo(f)), si(f.annullata)])],
+  righe: (c, a) => [['Protocollo', 'Registrata il', 'Fornitore', 'P. IVA o C.F.', 'Fattura', 'Descrizione', 'Imponibile', 'Aliquota %', 'Natura IVA', 'Codice conto', 'Natura del costo', 'Codice IVA', 'IVA detraibile %', 'Confermata'],
+    ...fattureDi(c, a).filter(f => f.verso === 'ricevuta' && !f.annullata).flatMap(f => associate(f).map(x => [f.protocollo, G(f.registrata), f.controparte, f.controparte_codice, f.numero, x.r.descrizione, E(x.r.importo), x.r.aliquota, x.r.natura_iva, codiceConto(x.natura), nomeNatura(x.natura), F.IVA[x.codice].n, F.IVA[x.codice].d, x.fonte ? 'Sì' : 'No']))],
+  registro: (c, a, reg) => [['Protocollo', 'Registrata il', 'Numero', 'Data', reg === 'emessa' ? 'Cliente' : 'Fornitore', 'P. IVA o C.F.', 'Aliquota %', 'Natura IVA', 'Esigibilità', 'Imponibile', 'Imposta', 'Annullata'],
+    ...vociRegistro(c, reg, d => d.startsWith(a)).flatMap(v => v.aliquote.map(q => [/^\d+$/.test(v.prot) ? +v.prot : v.prot, G(v.registrata), v.numero, G(v.data), v.nome, v.codice, q.aliquota, q.natura_iva, { I: 'Immediata', D: 'Differita', S: 'Scissione pagamenti' }[q.esigibilita] || '', E(q.imponibile), E(q.imposta), si(v.annullata)]))],
+  liquidazioni: (c, a) => [['Periodo', 'IVA vendite', 'IVA detraibile', 'Credito precedente', 'Interessi', 'Da versare', 'A credito', 'Entro il'],
+    ...calcolaLiquidazione(c, a).v.map(p => [nomePeriodo(c, p.i), E(p.debito), E(p.credito), E(p.riporto), E(p.interessi), E(Math.max(p.saldo, 0)), E(Math.max(-p.saldo, 0)), p.saldo > 0 ? G(p.entro) : ''])],
+  prima: (c, a) => [['Data', 'Descrizione', 'Codice conto', 'Categoria', 'Metodo', 'Entrata', 'Uscita', 'Di cui IVA', 'Deducibile %', 'Da controllare'],
+    ...di('movimenti', c.id).filter(m => m.data.startsWith(a)).sort(perData).map(m => { const d = m.verso === 'uscita' ? F.deducibilita(m, ctx(c)) : null; return [G(m.data), m.descrizione, codiceConto(m.categoria), nomeNatura(m.categoria), m.metodo, m.verso === 'entrata' ? E(m.importo) : '', d ? E(m.importo) : '', E(m.iva), d && !d.fuori ? d.pct : '', d?.avviso || '']; })],
+  ritenute: (c, a) => [['Mese di pagamento', 'Fornitore', 'P. IVA o C.F.', 'Fattura', 'Data fattura', 'Totale pagato', 'Ritenuta', 'Da versare entro il', 'Versata il'],
+    ...C.ritenute(a, di('fatture', c.id), di('movimenti', c.id)).map(x => [`${MESI[+x.periodo.slice(5) - 1]} ${a}`, x.fattura.controparte, x.fattura.controparte_codice, x.fattura.numero, G(x.fattura.data), E(x.pagato), E(x.ritenuta), G(C.versamento(x.periodo)), G(parametro(c.id, a, 'ritenute-' + x.periodo.slice(5)))])],
+  pazienti: (c, a) => [['Numero', 'Data', 'Paziente', 'Esente', 'Imponibile', 'IVA', 'Bollo', 'Incassata il', 'Metodo', 'Opposizione', 'Inviata a Tessera Sanitaria'],
+    ...di('sanitarie', c.id).filter(s => s.data.startsWith(a) || s.incassata.startsWith(a)).sort(perData).map(s => [s.numero, G(s.data), s.paziente, E(s.esente), E(s.imponibile), E(s.iva), E(s.bollo), G(s.incassata), s.metodo, si(s.opposizione), G(s.inviata_sts)])],
+  beni: (c, a) => [['Bene', 'Acquisto', 'Costo', 'Aliquota %', `Quota ${a}`, 'Quota deducibile', 'Residuo', 'Dismesso il'],
+    ...di('cespiti', c.id).filter(b => b.data.slice(0, 4) <= a).sort(perData).map(b => { const q = C.quota(b, +a); return [b.descrizione, G(b.data), E(b.costo), b.aliquota, E(q.quota), E(C.quotaDeducibile(b, +a, ctx(c))), E(q.residuo), G(b.dismesso)]; })],
+  riepilogo(c, a) {
+    const r = C.riepilogo(a, di('sanitarie', c.id), di('movimenti', c.id), di('cespiti', c.id), ctx(c));
+    return [['Codice conto', 'Voce', 'Speso', 'Deducibile o incassato', 'Da controllare'], ...(c.dentista ? [['', 'Incassi dai pazienti', '', E(r.pazienti), '']] : []), ['', c.dentista ? 'Altre entrate' : 'Entrate', '', E(r.altre), ''],
+      ...Object.entries(r.voci).map(([k, v]) => [codiceConto(k), nomeNatura(k), E(v.speso), E(-v.deducibile), [...v.avvisi].join('; ')]), ['', 'Ammortamenti', '', E(-r.ammortamenti), ''], ['', 'Risultato stimato', '', E(r.risultato), ''],
+      ...Object.entries(r.escluse).map(([k, v]) => [codiceConto(k), nomeNatura(k) + ' (fuori dal risultato)', E(v.uscite), E(v.entrate), ''])];
+  },
+  clienti: () => [['Tipo', 'Nome', 'Codice fiscale', 'Partita IVA', 'Email', 'Telefono', 'Indirizzo', 'Dichiarazione', 'Regime', 'Liquidazione IVA', 'Archiviato'],
+    ...D.clienti.map(c => [TIPI.find(t => t[0] === c.tipo)?.[1] || c.tipo, c.nome, c.cf, c.piva, c.email, c.telefono, c.indirizzo, c.dichiarazione, c.regime, c.periodo_iva, si(c.archiviato)])],
+  scadenze: a => [['Data', 'Cliente', 'Scadenza', 'Importo', 'Fatta', 'Note'], ...D.scadenze.filter(s => s.data.startsWith(a)).sort(perData).map(s => [G(s.data), cl(s.cliente_id).nome, s.titolo, s.importo == null ? '' : E(s.importo), si(s.fatta), s.note])],
+  compensi: () => [['Data', 'Cliente', 'Descrizione', 'Onorario', 'Cassa', 'IVA', 'Bollo', 'Ritenuta', 'Da ricevere', 'Incassato il'], ...[...D.compensi].sort(perData).map(c => [G(c.data), cl(c.cliente_id).nome, c.descrizione, E(c.onorario), E(c.cassa), E(c.iva), E(c.bollo), E(c.ritenuta), E(C.netto(c)), G(c.incassato)])]
+};
+const parametro = (id, a, k) => D.parametri.find(p => p.cliente_id === id && p.anno === a && p.chiave === k)?.valore || '';
+const nomePeriodo = (c, i) => c.periodo_iva === 'mensile' ? MESI[i] : `${i + 1}° trimestre`;
+// Fogli della contabilità di un cliente, nell'ordine in cui servono. Quelli vuoti sono esclusi.
+function fogliContabilita(c, a) {
+  return [['Riepilogo', fogli.riepilogo(c, a)], ['Fatture', fogli.fatture(c, a)], ['Righe e conti', fogli.righe(c, a)], ['Registro IVA acquisti', fogli.registro(c, a, 'ricevuta')], ['Registro IVA vendite', fogli.registro(c, a, 'emessa')],
+    ...(c.periodo_iva && c.regime !== 'forfettario' ? [['Liquidazioni IVA', fogli.liquidazioni(c, a)]] : []), ['Prima nota', fogli.prima(c, a)], ['Ritenute', fogli.ritenute(c, a)], ['Fatture pazienti', fogli.pazienti(c, a)], ['Beni strumentali', fogli.beni(c, a)]].filter(f => f[1].length > 1);
+}
+function chiediEsporta(id) {
+  const c = cl(+id), a = String(vista.anno), v = fogliContabilita(c, a), x = fattureDi(c, a).filter(f => !f.annullata).length;
+  const f = apriFinestra(`<div class="dentro"><h2>Esporta la contabilità ${a}</h2><p><b>${esc(c.nome)}</b>. Scegli i fogli da mettere nel file Excel.</p><div>${v.map(([n, r], i) => `<label class="spunta" style="display:flex;padding:5px 0"><input type="checkbox" checked data-f="${i}"> ${esc(n)}&nbsp;<small>(${r.length - 1} ${r.length === 2 ? 'riga' : 'righe'})</small></label>`).join('')}</div>
+    ${x ? `<p style="margin-top:14px"><a href="/api/originali/${c.id}?anno=${a}" download>Scarica le fatture XML originali del ${a}</a> in un unico ZIP, divise per registro e in ordine di protocollo.</p>` : ''}<div class="errore" role="alert" hidden></div><div class="piede"><button data-chiudi>Chiudi</button><button class="primo" id="exsi">Scarica Excel</button></div></div>`);
+  const b = $('#exsi', f), scelti = () => v.filter((_, i) => $(`[data-f="${i}"]`, f).checked);
+  f.querySelectorAll('[data-f]').forEach(e => e.onchange = () => { b.disabled = !scelti().length; });
+  b.onclick = async () => { b.disabled = true; try { await scaricaExcel(`Contabilità ${c.nome} ${a}`, scelti()); f.close(); } catch (e) { const m = $('.errore', f); m.textContent = e.message; m.hidden = false; b.disabled = false; } };
+}
+// Fattura leggibile, con allegati e file originale.
+async function vediFattura(id) {
+  const f = D.fatture.find(x => x.id === +id), righe = X.righe.get(f.id) || [], al = X.aliquote.get(f.id) || [], v = f.verso === 'ricevuta' ? associate(f) : [];
+  const all = await api('GET', 'allegati/' + f.id); // null se importata prima che i file fossero conservati
+  const iva = q => q.aliquota ? pct(q.aliquota) : esc(q.natura_iva || '0%');
+  const w = apriFinestra(`<div class="dentro"><h2>${esc(TIPODOC[f.tipo] || f.tipo)} ${esc(f.numero)} del ${dt(f.data)}</h2><p>${f.verso === 'emessa' ? 'Emessa a' : 'Ricevuta da'} <b>${esc(f.controparte)}</b>, ${esc(f.controparte_codice)}. ${REGISTRO[f.verso]}, protocollo ${f.protocollo}, registrata il ${dt(f.registrata)}.</p>
+    ${tabella(['Descrizione', 'IVA', ...(v.length ? ['Natura del costo'] : []), '>Importo'], righe.map((r, i) => `<tr><td>${esc(r.descrizione)}</td><td>${iva(r)}</td>${v.length ? `<td>${esc(v[i].natura ? nomeVoce(v[i].natura) : 'Da indicare')}${v[i].fonte ? '' : '<br><small>Da confermare</small>'}</td>` : ''}<td class="num">${euro(r.importo)}</td></tr>`), 'Nessuna riga.')}
+    <h3>Totali</h3>${tabella(['Aliquota o natura IVA', '>Imponibile', '>Imposta'], al.map(q => `<tr><td>${iva(q)}</td><td class="num">${euro(q.imponibile)}</td><td class="num">${euro(q.imposta)}</td></tr>`), 'Riepilogo IVA non presente.')}
+    <dl class="dati"><div><dt>Totale</dt><dd><b>${euro(f.totale)}</b></dd></div>${f.ritenuta ? `<div><dt>Ritenuta d’acconto</dt><dd>${euro(f.ritenuta)}</dd></div><div><dt>Netto da pagare</dt><dd><b>${euro(f.totale - f.ritenuta)}</b></dd></div>` : ''}${f.scadenza ? `<div><dt>Scadenza</dt><dd>${dt(f.scadenza)}</dd></div>` : ''}<div><dt>Ancora da saldare</dt><dd>${euro(residuo(f))}</dd></div></dl>
+    ${all?.length ? `<h3>Allegati</h3><ul class="lista">${all.map((x, i) => `<li><a href="/api/allegato/${f.id}/${i}" target="_blank" rel="noopener">${esc(x.nome)}</a></li>`).join('')}</ul>` : ''}
+    <div class="piede">${all ? `<a class="link" href="/api/originale/${f.id}" download>Scarica file XML</a>` : ''}<button class="primo" data-chiudi>Chiudi</button></div></div>`);
+  w.classList.add('larga'); w.addEventListener('close', () => w.classList.remove('larga'), { once: true });
+}
+Object.assign(azioni, {
+  esporta: chiediEsporta, vedi: vediFattura,
+  xlsClienti: () => scaricaExcel('Clienti', [['Clienti', fogli.clienti()]]), xlsCompensi: () => scaricaExcel('Compensi', [['Compensi', fogli.compensi()]]),
+  xlsScadenze: () => scaricaExcel(`Scadenze ${vista.anno}`, [['Scadenze', fogli.scadenze(String(vista.anno))]])
+});

@@ -27,7 +27,7 @@ var predefinite = map[string]string{
 	"bollo_importo": "2", "bollo_soglia": "77,47",
 	"mesi_non": "36", "mesi_poco": "36", "mesi_abbastanza": "24", "mesi_molto": "6",
 	"giorni_preavviso": "30", "minuti_blocco": "30", "anni_conservazione": "10",
-	"regole":            "{}",
+	"conti": "{}", "regole": "{}",
 	"categorie_entrata": "Prestazioni professionali\nVendite\nRimborsi\nAltre entrate",
 }
 
@@ -260,6 +260,13 @@ func controllaImpostazione(k, v string) error {
 		}
 		return nil
 	}
+	if k == "conti" {
+		var x map[string]string
+		if json.Unmarshal([]byte(v), &x) != nil {
+			return errUtente{errors.New("codici dei conti non validi")}
+		}
+		return nil
+	}
 	if k == "regole" {
 		var x map[string]map[string]float64
 		if json.Unmarshal([]byte(v), &x) != nil {
@@ -333,8 +340,8 @@ func (a *App) esportaCliente(w http.ResponseWriter, r *http.Request) {
 		switch t {
 		case "proroghe":
 			continue
-		case "righe":
-			q = "SELECT * FROM righe WHERE fattura_id IN (SELECT id FROM fatture WHERE cliente_id=?)"
+		case "righe", "aliquote":
+			q = "SELECT * FROM " + t + " WHERE fattura_id IN (SELECT id FROM fatture WHERE cliente_id=?)"
 		case "clienti":
 			q = "SELECT * FROM clienti WHERE id=?"
 		case "checklist":
@@ -367,6 +374,9 @@ func (a *App) esportaCliente(w http.ResponseWriter, r *http.Request) {
 		e := json.NewEncoder(f)
 		e.SetIndent("", "  ")
 		if err := e.Encode(out); err != nil {
+			return err
+		}
+		if _, err := a.aggiungiOriginali(z, id, ""); err != nil {
 			return err
 		}
 		for _, d := range out["documenti"].([]map[string]any) {

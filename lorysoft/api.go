@@ -15,7 +15,9 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -102,9 +104,19 @@ func (a *App) rotte() http.Handler {
 	m.HandleFunc("POST /api/carica", func(w http.ResponseWriter, r *http.Request) { v, err := a.carica(r); scrivi(w, v, err) })
 	m.HandleFunc("GET /api/documento/{id}", a.scarica)
 	m.HandleFunc("GET /api/backup", a.backup)
+	m.HandleFunc("POST /api/excel", a.scaricaExcel)
+	m.HandleFunc("GET /api/allegati/{id}", func(w http.ResponseWriter, r *http.Request) {
+		v, err := a.allegati(r.PathValue("id"))
+		scrivi(w, v, err)
+	})
+	m.HandleFunc("GET /api/allegato/{id}/{n}", a.scaricaAllegato)
+	m.HandleFunc("GET /api/originale/{id}", a.scaricaOriginale)
+	m.HandleFunc("GET /api/originali/{id}", a.scaricaOriginali)
 	m.HandleFunc("POST /api/cartella", func(w http.ResponseWriter, r *http.Request) { scrivi(w, true, mostra(a.dir)) })
 	m.HandleFunc("POST /api/associa", func(w http.ResponseWriter, r *http.Request) { scrivi(w, true, a.associa(r)) })
-	m.HandleFunc("POST /api/pagamento", func(w http.ResponseWriter, r *http.Request) { scrivi(w, true, a.pagamento(r)) })
+	m.HandleFunc("POST /api/pagamento", func(w http.ResponseWriter, r *http.Request) { scrivi(w, true, a.blocco(r, "movimenti")) })
+	m.HandleFunc("POST /api/clienti", func(w http.ResponseWriter, r *http.Request) { scrivi(w, true, a.blocco(r, "clienti")) })
+	m.HandleFunc("POST /api/parametro", func(w http.ResponseWriter, r *http.Request) { scrivi(w, true, a.parametro(r)) })
 	m.HandleFunc("POST /api/numerazione", func(w http.ResponseWriter, r *http.Request) { scrivi(w, true, a.numerazione(r)) })
 	m.HandleFunc("POST /api/esci", func(w http.ResponseWriter, r *http.Request) {
 		scrivi(w, true, nil)
@@ -300,6 +312,8 @@ type esito struct {
 	Totale      int64  `json:"totale"`
 }
 
+var ricevutaSdI = regexp.MustCompile(`(?i)_(metadato|(rc|ns|mc|ne|mt|ec|se|dt|at)_[a-z0-9]{3})\.xml$`)
+
 func (a *App) importa(r *http.Request) (any, error) {
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
 		return nil, errUtente{errors.New("file non ricevuti")}
@@ -318,6 +332,7 @@ func (a *App) importa(r *http.Request) (any, error) {
 			scelti[n] = true
 		}
 	}
+	visti := map[string]bool{} // fatture già incontrate in questa anteprima
 	out := []esito{}
 	registrata := r.FormValue("registrata")
 	if registrata == "" {
@@ -328,7 +343,40 @@ func (a *App) importa(r *http.Request) (any, error) {
 	}
 	esamina := func(nome string, dati []byte) {
 		if scelti == nil || scelti[nome] {
-			out = append(out, a.importaXML(nome, dati, registrata, prova))
+			out = append(out, a.importaXML(nome, dati, registrata, prova, visti))
+		}
+	}
+	var apriZip func(string, []byte, int)
+	apriZip = func(archivio string, dati []byte, livello int) {
+		male := func(f, t string) { out = append(out, esito{File: f, Testo: t, Stato: "errore"}) }
+		z, err := zip.NewReader(bytes.NewReader(dati), int64(len(dati)))
+		if err != nil {
+			male(archivio, "archivio ZIP non leggibile")
+			return
+		}
+		for _, e := range z.File {
+			nome := strings.ToLower(e.Name)
+			dentro := strings.HasSuffix(nome, ".zip") && livello < 2
+			// I metadati e le ricevute del Sistema di Interscambio non sono fatture.
+			if e.FileInfo().IsDir() || strings.HasPrefix(nome, "__macosx/") || ricevutaSdI.MatchString(nome) ||
+				!(dentro || strings.HasSuffix(nome, ".xml") || strings.HasSuffix(nome, ".p7m")) {
+				continue
+			}
+			x, err := e.Open()
+			if err != nil {
+				male(e.Name, "file non leggibile: lo ZIP potrebbe avere una password")
+				continue
+			}
+			b, err := io.ReadAll(io.LimitReader(x, 50<<20))
+			x.Close()
+			switch {
+			case err != nil:
+				male(e.Name, "file danneggiato")
+			case dentro:
+				apriZip(e.Name, b, livello+1)
+			default:
+				esamina(e.Name, b)
+			}
 		}
 	}
 	for _, h := range r.MultipartForm.File["file"] {
@@ -345,33 +393,10 @@ func (a *App) importa(r *http.Request) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		if !strings.EqualFold(filepath.Ext(h.Filename), ".zip") {
+		if strings.EqualFold(filepath.Ext(h.Filename), ".zip") {
+			apriZip(h.Filename, dati, 0)
+		} else {
 			esamina(h.Filename, dati)
-			continue
-		}
-		z, err := zip.NewReader(bytes.NewReader(dati), int64(len(dati)))
-		if err != nil {
-			out = append(out, esito{File: h.Filename, Testo: "archivio ZIP non leggibile", Stato: "errore"})
-			continue
-		}
-		for _, e := range z.File {
-			nome := strings.ToLower(e.Name)
-			if e.FileInfo().IsDir() || strings.HasSuffix(nome, "_metadato.xml") || strings.HasPrefix(nome, "__macosx/") ||
-				!(strings.HasSuffix(nome, ".xml") || strings.HasSuffix(nome, ".p7m")) {
-				continue
-			}
-			x, err := e.Open()
-			if err != nil {
-				out = append(out, esito{File: e.Name, Testo: "file non leggibile", Stato: "errore"})
-				continue
-			}
-			b, err := io.ReadAll(io.LimitReader(x, 50<<20))
-			x.Close()
-			if err != nil {
-				out = append(out, esito{File: e.Name, Testo: "file danneggiato", Stato: "errore"})
-				continue
-			}
-			esamina(e.Name, b)
 		}
 	}
 	if !prova {
@@ -382,14 +407,13 @@ func (a *App) importa(r *http.Request) (any, error) {
 	return out, nil
 }
 
-func (a *App) importaXML(nome string, dati []byte, registrata string, prova bool) esito {
+func (a *App) importaXML(nome string, dati []byte, registrata string, prova bool, visti map[string]bool) esito {
 	es := esito{File: nome, Stato: "errore"}
 	ko := func(s string) esito { es.Testo = s; return es }
-	if strings.EqualFold(filepath.Ext(nome), ".p7m") {
-		var err error
-		if dati, err = contenutoP7M(dati); err != nil {
-			return ko(err.Error())
-		}
+	originale := dati
+	dati, err := contenutoFattura(dati)
+	if err != nil {
+		return ko(err.Error())
 	}
 	f, err := leggiFattura(dati)
 	if err != nil {
@@ -436,7 +460,14 @@ func (a *App) importaXML(nome string, dati []byte, registrata string, prova bool
 		return ko("errore dell'archivio")
 	}
 	defer tx.Rollback()
-	nuove, doppie := 0, 0
+	var archivio []byte
+	if !prova {
+		if archivio, err = comprimi(originale); err != nil {
+			log.Print(err)
+			return ko("errore dell'archivio")
+		}
+	}
+	nuove, doppie, ripetute := 0, 0, 0
 	var nomi []string
 	fatto := map[any]bool{}
 	registra := func(cl []map[string]any, verso string, contro Parte) error {
@@ -448,8 +479,16 @@ func (a *App) importaXML(nome string, dati []byte, registrata string, prova bool
 			nomi = append(nomi, fmt.Sprint(c["nome"]))
 			for _, d := range f.Documenti {
 				chiave := strings.Join([]string{verso, f.Cedente.Codice(), d.Tipo, d.Numero, d.Data}, "|")
-				res, err := tx.Exec(`INSERT INTO fatture(cliente_id,chiave,verso,tipo,numero,data,controparte,controparte_codice,regime_fornitore,imponibile,iva,totale,registrata)
-					VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING`, c["id"], chiave, verso, d.Tipo, d.Numero, d.Data, contro.Etichetta(), contro.Codice(), contro.Regime, d.Imponibile, d.IVA, d.Totale, registrata)
+				if k := fmt.Sprint(c["id"], "|", chiave); prova {
+					if visti[k] {
+						doppie++
+						ripetute++
+						continue
+					}
+					visti[k] = true
+				}
+				res, err := tx.Exec(`INSERT INTO fatture(cliente_id,chiave,verso,tipo,numero,data,controparte,controparte_codice,regime_fornitore,imponibile,iva,totale,registrata,ritenuta,scadenza,modalita)
+					VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING`, c["id"], chiave, verso, d.Tipo, d.Numero, d.Data, contro.Etichetta(), contro.Codice(), contro.Regime, d.Imponibile, d.IVA, d.Totale, registrata, d.Ritenuta, d.Scadenza, d.Modalita)
 				if err != nil {
 					return err
 				}
@@ -458,6 +497,16 @@ func (a *App) importaXML(nome string, dati []byte, registrata string, prova bool
 					id, err := res.LastInsertId()
 					if err != nil {
 						return err
+					}
+					if !prova {
+						if _, err := tx.Exec("INSERT INTO originali(fattura_id,nome,dati) VALUES(?,?,?)", id, path.Base(strings.ReplaceAll(nome, `\`, "/")), archivio); err != nil {
+							return err
+						}
+					}
+					for _, q := range d.Aliquote {
+						if _, err := tx.Exec("INSERT INTO aliquote(fattura_id,aliquota,natura_iva,imponibile,imposta,esigibilita) VALUES(?,?,?,?,?,?)", id, q.Aliquota, q.NaturaIVA, q.Imponibile, q.Imposta, q.Esigibilita); err != nil {
+							return err
+						}
 					}
 					for _, r := range d.Righe {
 						if _, err := tx.Exec("INSERT INTO righe(fattura_id,chiave,descrizione,importo,aliquota,natura_iva) VALUES(?,?,?,?,?,?)", id, chiaveRiga(r.Descrizione), r.Descrizione, r.Importo, r.Aliquota, r.NaturaIVA); err != nil {
@@ -488,6 +537,9 @@ func (a *App) importaXML(nome string, dati []byte, registrata string, prova bool
 	es.Stato = "nuova"
 	if nuove == 0 {
 		es.Stato, es.Testo = "presente", "già importata per "+es.Cliente
+		if ripetute > 0 {
+			es.Testo = "stessa fattura in un altro file scelto adesso"
+		}
 		return es
 	}
 	t := "importata per " + strings.Join(nomi, ", ")

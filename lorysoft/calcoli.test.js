@@ -52,3 +52,14 @@ test('pagamento diviso tra nature, anche parziale', () => {
   // Il contributo cassa fuori dalle righe viene ripartito sul totale.
   a.equal(F.dividi({ totale: 12688, iva: 2288 }, [r(10000, 'collaboratori', 'detraibile')], 12688)[0].iva, 2288);
 });
+test('versamenti: giorni festivi e agosto', () => { a.equal(C.versamento('2027-01'), '2027-02-16'); a.equal(C.versamento('2027-07'), '2027-08-20'); a.equal(C.versamento('2026-12'), '2027-01-18'); a.equal(C.lavorativo('2027-03-28'), '2027-03-30'); a.equal(C.lavorativo('2026-10-04'), '2026-10-05'); });
+test('ritenute per data di pagamento', () => {
+  const f = [{ id: 1, verso: 'ricevuta', ritenuta: 20000, totale: 122000 }], m = (id, data, importo) => ({ id, fattura_id: 1, data, importo });
+  const v = C.ritenute('2027', f, [m(3, '2027-02-20', 40667), m(1, '2026-12-30', 40667), m(2, '2027-02-10', 40666)]);
+  a.equal(v.length, 1); a.equal(v[0].periodo, '2027-02'); a.equal(v[0].ritenuta + C.ritenute('2026', f, [m(1, '2026-12-30', 40667)])[0].ritenuta, 20000);
+});
+test('liquidazione IVA', () => {
+  const x = (data, imposta) => ({ data, imposta }), t = C.liquidazione('2027', 'trimestrale', [x('2027-01-10', 5000), x('2027-05-10', 1000), x('2026-05-10', 9)], [x('2027-02-01', 3000), x('2027-06-30', 11000), x('2027-12-31', 100)], 500);
+  a.deepEqual(t.map(p => p.saldo), [-2500, 7575, 0, 100]); a.equal(t[1].interessi, 75); a.equal(t[3].interessi, 0); a.deepEqual(t.map(p => p.entro), ['2027-05-17', '2027-08-20', '2027-11-16', '2028-03-16']);
+  const m = C.liquidazione('2027', 'mensile', [], [x('2027-12-31', 100)], 0); a.equal(m[11].saldo, 100); a.equal(m[11].entro, '2028-01-17'); a.equal(m[6].entro, '2027-08-20');
+});

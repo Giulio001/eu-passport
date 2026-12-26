@@ -1,5 +1,4 @@
 // Pagina "KPI e report": indicatori e grafici calcolati dai dati del programma.
-const MESI = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
 const BLU = '#2a78d6', ARANCIO = '#eb6834';
 const breve = c => { const e = c / 100; return Math.abs(e) >= 10000 ? (e / 1000).toLocaleString('it-IT', { maximumFractionDigits: 1 }) + ' mila' : e.toLocaleString('it-IT', { maximumFractionDigits: 0, useGrouping: 'always' }); };
 
@@ -14,7 +13,7 @@ function colonne(titolo, serie) {
   const y = v => su + h - Math.max(0, v) / max * h;
   const barra = (x, v, c) => { const t = y(v), alt = su + h - t, r = Math.min(4, alt); return v > 0 ? `<path fill="${c}" d="M${x} ${su + h}V${t + r}q0 ${-r} ${r} ${-r}h${w - 2 * r}q${r} 0 ${r} ${r}V${su + h}z"/>` : ''; };
   const griglia = [0, 1, 2, 3, 4].map(i => { const v = max * i / 4; return `<line x1="${sx}" x2="${L}" y1="${y(v)}" y2="${y(v)}" stroke="${i ? '#e3e8e6' : '#9aa8a5'}"/><text x="${sx - 8}" y="${y(v) + 5}" text-anchor="end">${breve(v)}</text>`; }).join('');
-  const bande = MESI.map((m, i) => { const x0 = sx + i * passo, largo = serie.length * w + (serie.length - 1) * 2, x = x0 + (passo - largo) / 2, testo = `${m}\n` + serie.map(s => `${s.n}: ${euro(s.v[i])}`).join('\n');
+  const bande = MESI.map((m, i) => { m = m.slice(0, 3); const x0 = sx + i * passo, largo = serie.length * w + (serie.length - 1) * 2, x = x0 + (passo - largo) / 2, testo = `${m}\n` + serie.map(s => `${s.n}: ${euro(s.v[i])}`).join('\n');
     return `<g class="banda" tabindex="0" role="img" aria-label="${esc(testo.replace(/\n/g, ', '))}" data-suggerimento="${esc(testo)}"><rect x="${x0}" y="${su}" width="${passo}" height="${h + giu}" fill="transparent"/>${serie.map((s, j) => barra(x + j * (w + 2), s.v[i], s.c)).join('')}<text x="${x0 + passo / 2}" y="${A - 8}" text-anchor="middle">${m}</text></g>`; }).join('');
   return `<figure><div class="grafico"><svg viewBox="0 0 ${L} ${A}" role="group" aria-label="${esc(titolo)}">${griglia}${bande}</svg></div>${serie.length > 1 ? `<figcaption>${serie.map(s => `<span><i style="background:${s.c}"></i>${esc(s.n)}</span>`).join('')}</figcaption>` : ''}</figure>
     <details><summary>Mostra i dati in tabella</summary>${tabella(['Mese', ...serie.map(s => '>' + s.n)], MESI.map((m, i) => `<tr><td>${m}</td>${serie.map(s => `<td class="num">${euro(s.v[i])}</td>`).join('')}</tr>`))}</details>`;

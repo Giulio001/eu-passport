@@ -404,3 +404,13 @@ func TestAssociazioni(t *testing.T) {
 	p.ok("POST", "/api/pagamento", `[`+buono+`,`+buono+`]`)
 	conta("movimenti", 2)
 }
+
+func (p *prova) get(url string) *http.Response {
+	r, _ := http.NewRequest("GET", p.srv.URL+url, nil)
+	r.AddCookie(p.cookie)
+	x, err := http.DefaultClient.Do(r)
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	return x
+}

@@ -16,13 +16,19 @@ Per chiudere usa **Chiudi programma**: chiudere la scheda del browser non basta.
 
 - **Righe delle fatture**: ogni riga ha una natura del costo e un codice IVA. La prima volta il programma li propone e tu confermi; poi li ricorda per il fornitore. Il pagamento si divide da solo tra le nature.
 - **Protocolli**: progressivi per cliente, anno di registrazione e registro (acquisti o vendite), in ordine di data. In **Contabilità → Fatture XML → Numerazione protocolli** indichi il numero di partenza. Eliminando una fattura che non è l'ultima, il suo numero resta come annullato.
+- **Registri e liquidazione IVA**: per data di registrazione, stampabili come prospetti di lavoro. Da verificare prima dell'F24: non considera acconto, pro-rata, IVA per cassa e rinvio dei versamenti minimi.
+- **Ritenute**: lette dalle fatture e calcolate alla data del pagamento, con la scadenza dell'F24 e i totali per la Certificazione Unica.
 - **Costi**: dalla natura derivano percentuale deducibile, limite annuo e obbligo di pagamento tracciabile. Le regole sono in `web/fisco.js`, verificate a dicembre 2026; le modifiche di legge si registrano in Impostazioni con l'anno da cui valgono.
 - **Scadenze**: termini ordinari in `scadenze.go`, spostati se cadono di sabato o in un festivo. Le proroghe si registrano in Impostazioni.
 - **Risultato annuale**: per data di pagamento, con ammortamenti. È un prospetto da verificare.
 
+## Esportare
+
+**Contabilità → Esporta** crea un file Excel con riepilogo, fatture, righe con codici dei conti, registri IVA, liquidazioni, prima nota, ritenute, fatture ai pazienti e beni. Dalla stessa finestra scarichi le fatture XML originali in uno ZIP. Clienti, scadenze e compensi si esportano dalle loro pagine. I codici dei conti si inseriscono in **Impostazioni**.
+
 ## Che cosa non fa
 
-Non invia dichiarazioni, F24, fatture o dati alla Tessera Sanitaria. Non sostituisce la conservazione digitale a norma. Non verifica la firma dei `.p7m`. Non tiene la contabilità ordinaria in partita doppia. Non legge le fatture semplificate.
+Non invia dichiarazioni, F24, fatture o dati alla Tessera Sanitaria. Non sostituisce la conservazione digitale a norma. Non verifica la firma dei `.p7m`. Non tiene la contabilità ordinaria in partita doppia.
 
 ## Dati e sicurezza
 

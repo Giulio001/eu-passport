@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"regexp"
 	"strings"
@@ -79,8 +80,8 @@ func (a *App) associa(r *http.Request) error {
 	return tx.Commit()
 }
 
-// pagamento registra insieme i movimenti in cui è divisa una fattura.
-func (a *App) pagamento(r *http.Request) error {
+// blocco inserisce più elementi insieme: o tutti o nessuno.
+func (a *App) blocco(r *http.Request, tab string) error {
 	var in []map[string]any
 	if err := leggi(r, &in); err != nil {
 		return err
@@ -90,14 +91,37 @@ func (a *App) pagamento(r *http.Request) error {
 		return err
 	}
 	defer tx.Rollback()
-	for _, x := range in {
-		nomi, vals, err := valori("movimenti", x, true)
+	for i, x := range in {
+		nomi, vals, err := valori(tab, x, true)
 		if err != nil {
-			return errUtente{err}
+			return errUtente{fmt.Errorf("elemento %d: %w", i+1, err)}
 		}
-		if _, err := tx.Exec("INSERT INTO movimenti("+strings.Join(nomi, ",")+") VALUES("+strings.TrimSuffix(strings.Repeat("?,", len(nomi)), ",")+")", vals...); err != nil {
+		if _, err := tx.Exec("INSERT INTO "+tab+"("+strings.Join(nomi, ",")+") VALUES("+strings.TrimSuffix(strings.Repeat("?,", len(nomi)), ",")+")", vals...); err != nil {
 			return spiega(err)
 		}
 	}
 	return tx.Commit()
+}
+
+// parametro conserva un dato annuale del cliente: ritenute versate, credito IVA iniziale. Vuoto = tolto.
+func (a *App) parametro(r *http.Request) error {
+	var in struct {
+		ClienteID int64 `json:"cliente_id"`
+		Anno      string
+		Chiave    string
+		Valore    string
+	}
+	if err := leggi(r, &in); err != nil {
+		return err
+	}
+	if len(in.Anno) != 4 || in.Chiave == "" {
+		return errUtente{errors.New("dato non valido")}
+	}
+	var err error
+	if in.Valore == "" {
+		_, err = a.db.Exec("DELETE FROM parametri WHERE cliente_id=? AND anno=? AND chiave=?", in.ClienteID, in.Anno, in.Chiave)
+	} else if _, err = a.db.Exec("INSERT INTO parametri(cliente_id,anno,chiave,valore) VALUES(?,?,?,?) ON CONFLICT(cliente_id,anno,chiave) DO UPDATE SET valore=excluded.valore", in.ClienteID, in.Anno, in.Chiave, in.Valore); err != nil {
+		err = spiega(err)
+	}
+	return err
 }

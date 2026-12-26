@@ -2,6 +2,7 @@ package main
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -39,6 +40,7 @@ CREATE TABLE IF NOT EXISTS fatture(
  id INTEGER PRIMARY KEY, cliente_id INTEGER NOT NULL REFERENCES clienti(id) ON DELETE CASCADE, chiave TEXT NOT NULL,
  verso TEXT NOT NULL, tipo TEXT NOT NULL, numero TEXT NOT NULL, data TEXT NOT NULL, controparte TEXT NOT NULL,
  controparte_codice TEXT NOT NULL DEFAULT '', regime_fornitore TEXT NOT NULL DEFAULT '',
+ ritenuta INTEGER NOT NULL DEFAULT 0, scadenza TEXT NOT NULL DEFAULT '', modalita TEXT NOT NULL DEFAULT '',
  imponibile INTEGER NOT NULL, iva INTEGER NOT NULL, totale INTEGER NOT NULL,
  registrata TEXT NOT NULL, protocollo INTEGER, annullata INTEGER NOT NULL DEFAULT 0, UNIQUE(cliente_id, chiave));
 CREATE TABLE IF NOT EXISTS righe(
@@ -46,6 +48,15 @@ CREATE TABLE IF NOT EXISTS righe(
  descrizione TEXT NOT NULL, importo INTEGER NOT NULL, aliquota REAL NOT NULL, natura_iva TEXT NOT NULL,
  natura TEXT NOT NULL DEFAULT '', codice_iva TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS righe_fattura ON righe(fattura_id);
+CREATE TABLE IF NOT EXISTS aliquote(
+ id INTEGER PRIMARY KEY, fattura_id INTEGER NOT NULL REFERENCES fatture(id) ON DELETE CASCADE, aliquota REAL NOT NULL,
+ natura_iva TEXT NOT NULL, imponibile INTEGER NOT NULL, imposta INTEGER NOT NULL, esigibilita TEXT NOT NULL DEFAULT '');
+CREATE INDEX IF NOT EXISTS aliquote_fattura ON aliquote(fattura_id);
+CREATE TABLE IF NOT EXISTS originali(
+ fattura_id INTEGER PRIMARY KEY REFERENCES fatture(id) ON DELETE CASCADE, nome TEXT NOT NULL, dati BLOB NOT NULL);
+CREATE TABLE IF NOT EXISTS parametri(
+ id INTEGER PRIMARY KEY, cliente_id INTEGER NOT NULL REFERENCES clienti(id) ON DELETE CASCADE, anno TEXT NOT NULL,
+ chiave TEXT NOT NULL, valore TEXT NOT NULL, UNIQUE(cliente_id, anno, chiave));
 CREATE TABLE IF NOT EXISTS mappature(
  id INTEGER PRIMARY KEY, cliente_id INTEGER NOT NULL REFERENCES clienti(id) ON DELETE CASCADE, fornitore TEXT NOT NULL,
  nome TEXT NOT NULL, descrizione TEXT NOT NULL, natura TEXT NOT NULL, codice_iva TEXT NOT NULL,
@@ -95,6 +106,8 @@ var colonne = map[string]map[string]byte{
 	"compensi": {"cliente_id": 'I', "data": 'D', "descrizione": 'T', "onorario": 'I', "cassa": 'N', "iva": 'N', "bollo": 'N',
 		"ritenuta": 'N', "incassato": 'd'},
 	"proroghe":  {},
+	"aliquote":  {},
+	"parametri": {},
 	"righe":     {},
 	"mappature": {},
 	"documenti": {},
@@ -122,11 +135,53 @@ func apri(dir string) (*App, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1) // i PRAGMA valgono per connessione
-	if _, err = db.Exec("PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA user_version=1;" + schema); err != nil {
+	if err = aggiorna(db); err != nil {
 		db.Close()
 		return nil, err
 	}
 	return &App{db: db, dir: dir, esci: make(chan struct{}, 1)}, nil
+}
+
+const versioneDati = 2
+
+// dallaVersione contiene le modifiche per portare un archivio esistente alla versione successiva.
+var dallaVersione = map[int]string{
+	1: `ALTER TABLE fatture ADD COLUMN ritenuta INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE fatture ADD COLUMN scadenza TEXT NOT NULL DEFAULT '';
+ALTER TABLE fatture ADD COLUMN modalita TEXT NOT NULL DEFAULT '';
+INSERT INTO aliquote(fattura_id,aliquota,natura_iva,imponibile,imposta)
+ SELECT fattura_id,aliquota,natura_iva,sum(importo),CAST(round(sum(importo)*aliquota/100) AS INTEGER) FROM righe
+ WHERE fattura_id IN (SELECT id FROM fatture WHERE annullata=0) GROUP BY fattura_id,aliquota,natura_iva;`,
+}
+
+func aggiorna(db *sql.DB) error {
+	if _, err := db.Exec("PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000"); err != nil {
+		return err
+	}
+	var v int
+	if err := db.QueryRow("PRAGMA user_version").Scan(&v); err != nil {
+		return err
+	}
+	if v > versioneDati {
+		return errors.New("i dati sono stati creati con una versione più recente di LorySoft: usa quella")
+	}
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(schema); err != nil {
+		return err
+	}
+	for ; v > 0 && v < versioneDati; v++ {
+		if _, err := tx.Exec(dallaVersione[v]); err != nil {
+			return fmt.Errorf("aggiornamento dei dati non riuscito: %w", err)
+		}
+	}
+	if _, err := tx.Exec(fmt.Sprintf("PRAGMA user_version=%d", versioneDati)); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // copiaGiornaliera conserva le ultime 14 copie del database (non dei documenti).
