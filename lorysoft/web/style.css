@@ -95,3 +95,7 @@ progress { width: 100%; height: 10px; accent-color: var(--verde); margin-bottom:
 #apertura i{display:block;height:3px;margin-top:6px;background:#9fd0c8;transform-origin:left;will-change:transform}
 #apertura>img{will-change:transform,opacity}
 @media print{#apertura{display:none}}
+
+/* KPI e report */
+td .su{color:#0a6b3d}td .giu{color:var(--rosso)}
+.banda[data-az],.barre [data-az]{cursor:pointer}

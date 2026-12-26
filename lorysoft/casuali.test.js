@@ -4,7 +4,7 @@ const elem = () => new Proxy(function () {}, { get: (t, k) => k === Symbol.toPri
 function programma() {
   const x = vm.createContext({ console, Intl, Date, Math, JSON, CSS: { escape: s => s }, document: { querySelector: elem, addEventListener() {}, createElement: elem, activeElement: null, body: elem() }, addEventListener() {}, setTimeout() {}, setInterval() {}, scrollTo() {}, performance, URL, Blob, FormData });
   for (const f of ['base', 'fisco', 'calcoli', 'tasse', 'paghe', 'app', 'report', 'esporta', 'correggi', 'partita', 'doppia', 'banca', 'lavoro', 'aiuto', 'protocolli', 'banche', 'nomi', 'filtri', 'imposte', 'mese', 'stipendi', 'copia']) vm.runInContext(fs.readFileSync(`${__dirname}/web/${f}.js`, 'utf8'), x, { filename: f });
-  vm.runInContext(`globalThis.G = { S, pagheDi, abbinaPaghe, f24Paghe, costoPaghe, propostaF24, P, F, C, conti, calcolaStima, vociMese, vociAnno, inRitardo, improntaMese, Tasse, giornaleDi, nuoviNumeri, esameNumeri, lipe, fogli, contiDi, bancaPredef, movGiro, contestoBanca, Banca, accetta: k => { vista.id = k; }, anticipabile, mese, residuo, dovuto, calcolaLiquidazione, dividiPagamento, associate, conti, partiteDi: partite, schedaDi(c, k) { vista.pk = k; const h = conti.partite(c, '2025'); vista.pk = ''; return h; }, buchi, controlli, trova, async metti(d) { D = d; api = async () => d; await carica(); } }`, x); return x.G;
+  vm.runInContext(`globalThis.G = { S, pagine, datiReport, periodoRep, PERIODI, totRep: tot, mostraRep: v => { Object.assign(vista, v); const h = pagine.report(); return [h, dettagliRep]; }, pagheDi, abbinaPaghe, f24Paghe, costoPaghe, propostaF24, P, F, C, conti, calcolaStima, vociMese, vociAnno, inRitardo, improntaMese, Tasse, giornaleDi, nuoviNumeri, esameNumeri, lipe, fogli, contiDi, bancaPredef, movGiro, contestoBanca, Banca, accetta: k => { vista.id = k; }, anticipabile, mese, residuo, dovuto, calcolaLiquidazione, dividiPagamento, associate, conti, partiteDi: partite, schedaDi(c, k) { vista.pk = k; const h = conti.partite(c, '2025'); vista.pk = ''; return h; }, buchi, controlli, trova, async metti(d) { D = d; api = async () => d; await carica(); } }`, x); return x.G;
 }
 
 // Generatore ripetibile: lo stesso seme dà sempre gli stessi dati.
@@ -153,5 +153,20 @@ test('stipendi su 300 archivi casuali', async () => {
     const e = G.P.saldi(g.filter(x => x.data < '2027' && (x.paga || x.righe.some(q => /^p\.(dipendenti|inps|erario_rit|vari)$/.test(q[0])) && x.tipo === 'pagamento')), '2026'); a.equal((e.personale || 0) + (e['c.sociali'] || 0) + (e['c.tfr'] || 0), lav + tfr, dove);
     for (const h of [G.conti.paghe(c, '2026'), G.conti.riepilogo(c, '2026'), G.conti.chiusura(c, '2026'), G.conti.imposte(c, '2026')]) a.ok(!/NaN|undefined|\[object|Infinity/.test(h), dove + ': testo non valido');
     for (const f of G.fogli.paghe(c, '2026').slice(1)) a.equal(f.length, 14); G.propostaF24(c); G.inRitardo(c);
+  }
+});
+
+test('report: periodi, elenchi e grafici danno gli stessi numeri', async () => {
+  const G = programma(), num = s => Math.round(parseFloat(s.replace(/[^\d,-]/g, '').replace(',', '.')) * 100);
+  for (let seme = 1; seme <= 40; seme++) {
+    const { d } = archivio(seme, G), dove = 'seme ' + seme; Object.assign(d, { compensi: [] }); await G.metti(d); const c = d.clienti[0];
+    const somme = k => { const x = G.datiReport(c, G.periodoRep('2025', k)); return [x.E, x.K, x.acquisti, x.vendite].map(G.totRep); }, anno = somme('');
+    for (const parti of [['T1', 'T2', 'T3', 'T4'], ['S1', 'S2'], [...Array(12).keys()].map(i => String(i + 1).padStart(2, '0'))]) { const v = parti.map(somme); a.deepEqual(anno.map((_, i) => v.reduce((t, x) => t + x[i], 0)), anno, dove); }
+    const x = G.datiReport(c, G.periodoRep('2025', '')); a.equal(G.totRep(x.E), x.r.pazienti + x.r.altre, dove + ' incassi come nel riepilogo');
+    a.equal(G.totRep(x.debiti), d.fatture.filter(f => f.verso === 'ricevuta' && !f.annullata).reduce((t, f) => t + G.residuo(f), 0), dove + ' debiti senza fatture annullate');
+    for (const rs of ['andamento', 'incassi', 'costi', 'aperti']) for (const rp of ['', 'T2', '07']) {
+      const [h, det] = G.mostraRep({ chi: '1', anno: '2025', rp, rs }); a.doesNotMatch(h, /NaN|undefined|\[object|Infinity/, `${dove} ${rs} ${rp}`);
+      for (const m of h.matchAll(/<div tabindex="0" role="button" data-az="repDett" data-id="(\d+)".*?<b>(.*?)<\/b>/g)) a.equal(G.totRep(det[m[1]].righe), num(m[2]), `${dove} ${rs} ${rp}`);
+    }
   }
 });
