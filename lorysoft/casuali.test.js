@@ -3,7 +3,7 @@ const { test } = require('node:test'), a = require('node:assert/strict'), fs = r
 const elem = () => new Proxy(function () {}, { get: (t, k) => k === Symbol.toPrimitive ? () => '' : k === 'open' ? false : elem(), set: () => true, apply: () => elem() });
 function programma() {
   const x = vm.createContext({ console, Intl, Date, Math, JSON, CSS: { escape: s => s }, document: { querySelector: elem, addEventListener() {}, createElement: elem, activeElement: null, body: elem() }, addEventListener() {}, setTimeout() {}, setInterval() {}, scrollTo() {}, performance, URL, Blob, FormData });
-  for (const f of ['base', 'fisco', 'calcoli', 'app', 'report', 'esporta', 'correggi', 'partita', 'doppia', 'banca', 'lavoro', 'aiuto', 'protocolli', 'banche', 'nomi']) vm.runInContext(fs.readFileSync(`${__dirname}/web/${f}.js`, 'utf8'), x, { filename: f });
+  for (const f of ['base', 'fisco', 'calcoli', 'app', 'report', 'esporta', 'correggi', 'partita', 'doppia', 'banca', 'lavoro', 'aiuto', 'protocolli', 'banche', 'nomi', 'filtri']) vm.runInContext(fs.readFileSync(`${__dirname}/web/${f}.js`, 'utf8'), x, { filename: f });
   vm.runInContext(`globalThis.G = { P, F, C, giornaleDi, nuoviNumeri, esameNumeri, lipe, fogli, contiDi, bancaPredef, movGiro, contestoBanca, Banca, accetta: k => { vista.id = k; }, anticipabile, mese, residuo, dovuto, calcolaLiquidazione, dividiPagamento, associate, conti, partiteDi: partite, schedaDi(c, k) { vista.pk = k; const h = conti.partite(c, '2025'); vista.pk = ''; return h; }, buchi, controlli, trova, async metti(d) { D = d; api = async () => d; await carica(); } }`, x); return x.G;
 }
 

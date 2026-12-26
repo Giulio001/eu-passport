@@ -66,3 +66,10 @@ button.info{flex:none;width:26px;height:26px;min-height:0;padding:0;border-radiu
 @media print{.spiega,.aiuto{display:none!important}}
 
 tr.alto > td { vertical-align: top; }
+.filtri.auto { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; margin: 0 0 12px; }
+.filtri select { max-width: min(260px, 100%); }
+[hidden].filtri, .filtri [hidden], .solo-stampa[hidden] { display: none !important; }
+.filtri.auto input, .filtri.auto select { display: block; margin-top: 3px; }
+.filtri.auto button { min-height: 42px; }
+.filtri.auto small { padding-bottom: 11px; }
+@media (max-width: 480px) { .filtri.auto label { flex: 1 1 130px; min-width: 0; } .filtri.auto input, .filtri.auto select { width: 100%; max-width: 100%; } }

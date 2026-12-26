@@ -35,6 +35,7 @@ Per chiudere usa **Chiudi programma**: chiudere la scheda del browser non basta.
 - **Nomi e codici**: in **Impostazioni → Nomi e codici dei conti** cambi il nome di qualsiasi costo o conto. In **Voci di costo** ne crei di nuovi, con le loro percentuali; puoi farlo anche mentre cerchi un costo.
 - **Protocolli automatici o manuali**: in **Fatture → Protocolli** decidi numero e ordine di registrazione, per una fattura o per tutto il registro.
 - **LIPE**: in **Registri IVA** trovi i righi del quadro VP pronti da riportare. La detrazione anticipata si attiva per anno.
+- **Filtri**: sopra gli elenchi trovi ricerca, periodo e menu per categoria, metodo, fornitore o stato. Accanto leggi quante righe restano e il loro totale. La stampa segue i filtri; Excel contiene sempre tutto l'anno.
 - **Aiuto**: il pulsante "i" spiega a cosa serve ogni schermata.
 - **Partita doppia**: in **Contabilità → Partita doppia** le scritture di fatture, incassi, pagamenti, IVA e ammortamenti nascono dai dati già registrati. A mano restano stipendi, assestamenti e imposte, con modelli già pronti. Chi ha già un'attività inserisce prima i **Saldi iniziali**.
 - **Bilancio**: stato patrimoniale e conto economico in forma abbreviata, con l'anno precedente e l'elenco di ciò che manca. Gli importi oltre l'anno si indicano a mano. **Chiudi l'esercizio** conserva giornale e bilancio come sono: le modifiche successive ai dati non li cambiano. Le regole contabili sono in `web/partita.js`.

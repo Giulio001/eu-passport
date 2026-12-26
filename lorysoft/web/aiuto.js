@@ -95,6 +95,7 @@ function formPagamenti(k) {
   const scelte = () => [...w.querySelectorAll('[data-p]:checked')].map(x => +x.dataset.p), data = i => $(`[data-d="${i}"]`, w);
   const agg = () => { const s = scelte(); $('#psi', w).disabled = !s.length; $('.errore', w).hidden = true; $('#ptot', w).textContent = s.length ? `${s.length === 1 ? 'Una fattura' : s.length + ' fatture'}, ${euro(C.somma(s, i => residuo(vis[i])))}${!em && C.somma(s, i => ritenutaResidua(vis[i])) ? `, di cui ritenute da versare ${euro(C.somma(s, i => ritenutaResidua(vis[i])))}` : ''}` : ''; };
   w.querySelectorAll('[data-p]').forEach(x => x.addEventListener('change', () => { if (x.checked && $('#pd', w).value) data(x.dataset.p).value = $('#pd', w).value; agg(); }));
+  if (vis.length) filtraTabella($('table', w), {});
   $('#pd', w).addEventListener('change', e => { if (e.target.value) scelte().forEach(i => { data(i).value = e.target.value; }); });
   $('#psi', w).onclick = async e => {
     const m = $('.errore', w), s = scelte(), ko = s.find(i => !data(i).value || !data(i).validity.valid); m.hidden = true;
@@ -119,12 +120,13 @@ fogli.lipe = (c, a) => { const v = lipe(c, a); return [['Rigo', 'Descrizione', .
 // ---------- Incassi di più pazienti ----------
 function formIncassiPazienti(id) {
   const c = cl(+id), v = di('sanitarie', c.id).filter(x => !x.incassata).sort(perData), MAX = 300, vis = v.slice(0, MAX), tot = x => x.esente + x.imponibile + x.iva + x.bollo;
-  const w = apriFinestra(`<div class="dentro"><h2>Registra più incassi</h2><p>Spunta le fatture pagate nello stesso giorno e con lo stesso metodo.</p><div class="campi" style="margin-bottom:14px"><div><label for="gd">Pagate il</label><input type="date" id="gd" min="1900-01-01" max="${oggi()}" value="${oggi()}"></div><div><label for="gm">Pagate con</label><select id="gm"><option value="">Non indicato</option>${METODI.map(m => `<option>${esc(m)}</option>`).join('')}</select></div>${sceltaBanca(c, 'gb', true)}</div><label class="spunta" style="margin-bottom:8px"><input type="checkbox" id="gt"><span>Seleziona tutte</span></label>
+  const w = apriFinestra(`<div class="dentro"><h2>Registra più incassi</h2><p>Spunta le fatture pagate nello stesso giorno e con lo stesso metodo.</p><div class="campi" style="margin-bottom:14px"><div><label for="gd">Pagate il</label><input type="date" id="gd" min="1900-01-01" max="${oggi()}" value="${oggi()}"></div><div><label for="gm">Pagate con</label><select id="gm"><option value="">Non indicato</option>${METODI.map(m => `<option>${esc(m)}</option>`).join('')}</select></div>${sceltaBanca(c, 'gb', true)}</div><label class="spunta" style="margin-bottom:8px"><input type="checkbox" id="gt"><span>Seleziona tutte quelle in elenco</span></label>
     ${tabella(['', 'Numero', 'Data', 'Paziente', '>Totale'], vis.map((x, i) => `<tr><td><input type="checkbox" data-g="${i}" aria-label="Fattura ${esc(x.numero)} ${esc(x.paziente)}"></td><td>${esc(x.numero)}</td><td class="data">${dt(x.data)}</td><td>${esc(x.paziente || '—')}</td><td class="num">${euro(tot(x))}</td></tr>`), 'Nessuna fattura da incassare.')}${v.length > MAX ? `<p class="tenue">Vedi le prime ${MAX}: le altre compariranno dopo.</p>` : ''}
     <p id="gtot" role="status"></p><div class="errore" role="alert" hidden></div><div class="piede"><button data-chiudi>Annulla</button><button class="primo" id="gsi" disabled>Registra</button></div></div>`);
   const righe = [...w.querySelectorAll('[data-g]')], scelte = () => righe.filter(x => x.checked).map(x => vis[x.dataset.g]);
+  if (vis.length) filtraTabella($('table', w), {});
   const agg = () => { const s = scelte(); $('#gsi', w).disabled = !s.length; $('.errore', w).hidden = true; $('#gtot', w).textContent = s.length ? `${s.length === 1 ? 'Una fattura' : s.length + ' fatture'}, ${euro(C.somma(s, tot))}` : ''; };
-  righe.forEach(x => x.addEventListener('change', agg)); $('#gt', w).onchange = e => { righe.forEach(x => { x.checked = e.target.checked; }); agg(); };
+  righe.forEach(x => x.addEventListener('change', agg)); $('#gt', w).onchange = e => { righe.forEach(x => { if (!x.closest('tr').hidden) x.checked = e.target.checked; }); agg(); };
   $('#gsi', w).onclick = async e => {
     const m = $('.errore', w), d = $('#gd', w), s = scelte(), ko = t => { m.textContent = t; m.hidden = false; };
     if (!d.value || !d.validity.valid) return ko('Indica il giorno dell’incasso, non futuro.');
