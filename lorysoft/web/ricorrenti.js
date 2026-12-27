@@ -1,15 +1,17 @@
 'use strict';
 // ---------- Spese ricorrenti ----------
 // Affitti, canoni e rate: il programma prepara la registrazione a ogni scadenza, la persona conferma.
-// Definizione in "parametri": anno 0000, chiave ric-<id>. Ogni mese confermato o saltato è ric-<id>-MM nel suo anno.
+// Definizione in "parametri": anno 0000, chiave ric-<id>. Ogni mese confermato o saltato è ric-<id>-MM nel suo anno,
+// con valore "data|id del movimento" oppure "saltata".
 const OGNI = [['1', 'Ogni mese'], ['2', 'Ogni 2 mesi'], ['3', 'Ogni 3 mesi'], ['4', 'Ogni 4 mesi'], ['6', 'Ogni 6 mesi'], ['12', 'Una volta all’anno']];
-const ricorrenti = c => D.parametri.filter(p => p.cliente_id === c.id && p.anno === '0000' && /^ric-\w+$/.test(p.chiave)).map(p => ({ ...JSON.parse(p.valore), id: p.chiave.slice(4) })).sort((a, b) => a.descrizione.localeCompare(b.descrizione, 'it'));
+const ricorrenti = c => D.parametri.filter(p => p.cliente_id === c.id && p.anno === '0000' && /^ric-\w+$/.test(p.chiave)).flatMap(p => { try { return [{ ...JSON.parse(p.valore), id: p.chiave.slice(4) }]; } catch { return []; } }).sort((a, b) => a.descrizione.localeCompare(b.descrizione, 'it'));
 const ricDi = k => { const [cid, id] = k.split('|'), c = cl(+cid); return [c, ricorrenti(c).find(r => r.id === id)]; };
 const fineRic = r => r.al && r.al < oggi() ? r.al : oggi();
 // Tutte le date fino a un giorno. La data parte sempre dalla prima, così il 31 torna 31 dopo febbraio.
 function dateRic(r, fino = fineRic(r)) { const v = []; for (let i = 0; i < 600; i++) { const d = mese(r.dal, i * r.ogni); if (d > fino) break; v.push(d); } return v; }
 const prossima = r => { for (let i = 0; i < 600; i++) { const d = mese(r.dal, i * r.ogni); if (r.al && d > r.al) return ''; if (d > oggi()) return d; } return ''; };
-const segnoRic = (c, r, d) => daSegnare(c.id, d.slice(0, 4), `ric-${r.id}-${d.slice(5, 7)}`) || '';
+// Se il pagamento registrato è stato poi eliminato dalla prima nota, il mese torna da confermare.
+const segnoRic = (c, r, d) => { const [v, id] = (daSegnare(c.id, d.slice(0, 4), `ric-${r.id}-${d.slice(5, 7)}`) || '').split('|'); return id && !di('movimenti', c.id).some(m => m.id === +id) ? '' : v; };
 const annoChiuso = (c, a) => chiusi(c).some(x => x >= a);
 // Una spesa uguale già scritta nello stesso mese, per esempio pagando una fattura.
 const giaScritta = (c, r, d) => r.importo ? D.movimenti.find(m => m.cliente_id === c.id && m.verso === 'uscita' && m.categoria === r.categoria && m.importo === r.importo && m.data.slice(0, 7) === d.slice(0, 7) && !ricorrenti(c).some(q => q.id !== r.id && q.categoria === m.categoria && q.importo === m.importo)) : null;

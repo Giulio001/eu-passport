@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"regexp"
 	"strings"
@@ -73,12 +74,10 @@ func (a *App) ricorrenti(r *http.Request) (any, error) {
 		if err != nil {
 			return nil, errUtente{err}
 		}
-		data, _ := v.Movimento["data"].(string)
-		if _, err := tx.Exec("INSERT INTO parametri(cliente_id,anno,chiave,valore) VALUES(?,?,?,?)", in.ClienteID, v.Anno, chiave, data); err != nil {
-			if strings.Contains(err.Error(), "UNIQUE") {
-				return nil, errUtente{errors.New("questa spesa è già stata registrata o saltata: ricarica la pagina")}
-			}
-			return nil, spiega(err)
+		// Un segno il cui movimento è stato eliminato non vale più.
+		if _, err := tx.Exec(`DELETE FROM parametri WHERE cliente_id=? AND anno=? AND chiave=? AND instr(valore,'|')>0
+			AND CAST(substr(valore,instr(valore,'|')+1) AS INTEGER) NOT IN (SELECT id FROM movimenti WHERE cliente_id=?)`, in.ClienteID, v.Anno, chiave, in.ClienteID); err != nil {
+			return nil, err
 		}
 		res, err := tx.Exec("INSERT INTO movimenti("+strings.Join(nomi, ",")+") VALUES("+strings.TrimSuffix(strings.Repeat("?,", len(nomi)), ",")+")", vals...)
 		if err != nil {
@@ -87,6 +86,13 @@ func (a *App) ricorrenti(r *http.Request) (any, error) {
 		id, err := res.LastInsertId()
 		if err != nil {
 			return nil, err
+		}
+		data, _ := v.Movimento["data"].(string)
+		if _, err := tx.Exec("INSERT INTO parametri(cliente_id,anno,chiave,valore) VALUES(?,?,?,?)", in.ClienteID, v.Anno, chiave, fmt.Sprintf("%s|%d", data, id)); err != nil {
+			if strings.Contains(err.Error(), "UNIQUE") {
+				return nil, errUtente{errors.New("questa spesa è già stata registrata o saltata: ricarica la pagina")}
+			}
+			return nil, spiega(err)
 		}
 		ids = append(ids, id)
 	}

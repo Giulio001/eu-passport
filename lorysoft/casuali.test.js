@@ -223,5 +223,7 @@ test('spese ricorrenti: date, mesi segnati e anni chiusi', async () => {
   const def = { descrizione: 'Affitto', categoria: 'affitto', importo: 80000, ogni: 1, dal: `${y - 1}-01-05`, al: `${y - 1}-06-30`, metodo: 'Bonifico', banca: 0 }; Object.assign(d, { movimenti: [], parametri: [p('0000', 'ric-abc', JSON.stringify(def)), p(String(y - 1), 'ric-abc-02', `${y - 1}-02-05`), p(String(y - 1), 'ric-abc-03', 'saltata')] });
   await G.metti(d); a.deepEqual([...G.daConfermare(c)].map(x => x.d.slice(5)), ['01-05', '04-05', '05-05', '06-05']);
   d.movimenti = [{ id: 1, cliente_id: 1, fattura_id: null, verso: 'uscita', data: `${y - 1}-04-20`, descrizione: 'x', categoria: 'affitto', importo: 80000, iva: 0, metodo: '', conto: '', deducibile: null }]; await G.metti(d); a.deepEqual([...G.daConfermare(c)].map(x => !!x.gia), [false, true, false, false]);
+  // Il segno porta il numero del movimento: se il movimento non c'è più, il mese torna da confermare. Un dato rovinato non blocca niente.
+  d.parametri.push(p(String(y - 1), 'ric-abc-05', `${y - 1}-05-05|1`), p(String(y - 1), 'ric-abc-06', `${y - 1}-06-05|99`), p('0000', 'ric-rotta', '{x')); await G.metti(d); a.deepEqual([...G.daConfermare(c)].map(x => x.d.slice(5)), ['01-05', '04-05', '06-05']);
   d.chiusure = [{ cliente_id: 1, anno: String(y - 1), giornale: '[]' }]; await G.metti(d); a.equal(G.daConfermare(c).length, 0);
 });

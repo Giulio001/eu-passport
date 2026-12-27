@@ -63,6 +63,14 @@ func TestRicorrenti(t *testing.T) {
 	if n := conta("SELECT count(*) FROM movimenti"); n != 2 {
 		t.Fatalf("dopo l'annullo %d movimenti", n)
 	}
+	// Eliminato il movimento dalla prima nota, il mese si può registrare di nuovo, una volta sola.
+	p.ok("DELETE", fmt.Sprintf("/api/dati/movimenti/%d", ids[1]), "")
+	if c, corpo := invia(voce("02", "80000")); c != 200 {
+		t.Fatalf("mese non più registrabile: %d %s", c, corpo)
+	}
+	if c, _ := invia(voce("02", "80000")); c != 400 {
+		t.Fatal("mese registrato due volte dopo l'eliminazione")
+	}
 	p.ok("POST", "/api/ricorrenti", `{"cliente_id":1,"elimina":"abc"}`)
 	if n, m := conta("SELECT count(*) FROM parametri WHERE chiave LIKE 'ric-%'"), conta("SELECT count(*) FROM movimenti"); n != 1 || m != 2 {
 		t.Fatalf("dopo l'eliminazione %d parametri e %d movimenti", n, m)
