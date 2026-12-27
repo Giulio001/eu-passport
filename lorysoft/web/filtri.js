@@ -17,7 +17,7 @@ function campoPeriodo(n, date) {
 const COL_MENU = new Set(['Cliente', 'Fornitore', 'Categoria', 'Metodo', 'Tipo', 'Aliquota', 'Pagamento', 'Tessera Sanitaria', 'Incasso', 'Stato', 'Voce di bilancio', 'Da completare']);
 const COL_TOTALI = new Set(['Entrata', 'Uscita', 'Totale', 'Importo', 'Imponibile', 'Imposta', 'Dare', 'Avere', 'Onorario', 'Da ricevere', 'Costo', 'Totale pagato', 'Ritenute']);
 const COL_DATA = new Set(['Data', 'Entro il', 'Acquisto']), SENZA_DATA = { Pagamento: 'Pagata', Incasso: 'Incassato' };
-const NO_FILTRI = /^(Periodo|Rigo|Aliquota o natura|N\.\||Protocollo\||Conto\|Tipo|Nome\||Mese|Voce\||Data\|Documento\|Fattura)/;
+const NO_FILTRI = /^(Prevista il|Periodo|Rigo|Aliquota o natura|N\.\||Protocollo\||Conto\|Tipo|Nome\||Mese|Voce\||Data\|Documento\|Fattura)/;
 let statoFiltri = { dove: '', t: {} };
 // Il valore di una cella è la sua prima riga, senza la data: "03/02/2026 · Contanti" vale "Contanti".
 function valoreCella(td, nome) {
@@ -57,7 +57,7 @@ function filtraTabella(tab, st, senzaCerca) {
   applica(); return applica;
 }
 function filtriPagina() {
-  if (['oggi', 'impostazioni', 'report', 'cliente'].includes(vista.p) || vista.p === 'contabilita' && ['riepilogo', 'bilancio', 'imposte', 'chiusura', 'paghe'].includes(vista.s)) return;
+  if (['oggi', 'impostazioni', 'report', 'cliente'].includes(vista.p) || vista.p === 'contabilita' && ['riepilogo', 'bilancio', 'imposte', 'chiusura', 'paghe', 'quadroiva', 'quadrored'].includes(vista.s)) return;
   const dove = [vista.p, ...(vista.p === 'contabilita' ? [vista.id, vista.s, vista.anno, vista.pd, vista.ct, vista.pk, vista.reg, vista.per] : [])].join('|'); if (statoFiltri.dove !== dove) statoFiltri = { dove, t: {} };
   document.querySelectorAll('#pagina .tab > table').forEach(t => { const k = [...t.tHead.rows[0].cells].map(x => x.textContent).join('|'); if (!NO_FILTRI.test(k)) filtraTabella(t, statoFiltri.t[k] ??= {}, !!t.closest('section')?.querySelector('input[type=search]')); });
 }

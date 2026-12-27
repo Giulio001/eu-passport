@@ -1,9 +1,10 @@
 // Prove con dati casuali: controlla le regole che devono valere sempre, qualunque sia il contenuto dell'archivio.
 const { test } = require('node:test'), a = require('node:assert/strict'), fs = require('fs'), vm = require('vm');
 const elem = () => new Proxy(function () {}, { get: (t, k) => k === Symbol.toPrimitive ? () => '' : k === 'open' ? false : elem(), set: () => true, apply: () => elem() });
+let CTX;
 function programma() {
-  const x = vm.createContext({ console, Intl, Date, Math, JSON, CSS: { escape: s => s }, document: { querySelector: elem, addEventListener() {}, createElement: elem, activeElement: null, body: elem() }, addEventListener() {}, setTimeout() {}, setInterval() {}, scrollTo() {}, performance, URL, Blob, FormData });
-  for (const f of ['base', 'fisco', 'calcoli', 'tasse', 'paghe', 'app', 'report', 'esporta', 'correggi', 'partita', 'doppia', 'banca', 'lavoro', 'aiuto', 'protocolli', 'banche', 'nomi', 'filtri', 'imposte', 'mese', 'stipendi', 'copia']) vm.runInContext(fs.readFileSync(`${__dirname}/web/${f}.js`, 'utf8'), x, { filename: f });
+  const x = CTX = vm.createContext({ console, Intl, Date, Math, JSON, CSS: { escape: s => s }, document: { querySelector: elem, addEventListener() {}, createElement: elem, activeElement: null, body: elem() }, addEventListener() {}, setTimeout() {}, setInterval() {}, scrollTo() {}, performance, URL, Blob, FormData });
+  for (const f of ['base', 'fisco', 'calcoli', 'tasse', 'paghe', 'app', 'report', 'esporta', 'correggi', 'partita', 'doppia', 'banca', 'lavoro', 'aiuto', 'protocolli', 'banche', 'nomi', 'filtri', 'imposte', 'mese', 'stipendi', 'copia', 'calendario', 'ricorrenti', 'prospetti']) vm.runInContext(fs.readFileSync(`${__dirname}/web/${f}.js`, 'utf8'), x, { filename: f });
   vm.runInContext(`globalThis.G = { S, pagine, datiReport, periodoRep, PERIODI, totRep: tot, mostraRep: v => { Object.assign(vista, v); const h = pagine.report(); return [h, dettagliRep]; }, pagheDi, abbinaPaghe, f24Paghe, costoPaghe, propostaF24, P, F, C, conti, calcolaStima, vociMese, vociAnno, inRitardo, improntaMese, Tasse, giornaleDi, nuoviNumeri, esameNumeri, lipe, fogli, contiDi, bancaPredef, movGiro, contestoBanca, Banca, accetta: k => { vista.id = k; }, anticipabile, mese, residuo, dovuto, calcolaLiquidazione, dividiPagamento, associate, conti, partiteDi: partite, schedaDi(c, k) { vista.pk = k; const h = conti.partite(c, '2025'); vista.pk = ''; return h; }, buchi, controlli, trova, async metti(d) { D = d; api = async () => d; await carica(); } }`, x); return x.G;
 }
 
@@ -169,4 +170,58 @@ test('report: periodi, elenchi e grafici danno gli stessi numeri', async () => {
       for (const m of h.matchAll(/<div tabindex="0" role="button" data-az="repDett" data-id="(\d+)".*?<b>(.*?)<\/b>/g)) a.equal(G.totRep(det[m[1]].righe), num(m[2]), `${dove} ${rs} ${rp}`);
     }
   }
+});
+test('prospetti annuali: quadrano con registri, liquidazioni e riepilogo su 400 archivi', async () => {
+  const G = programma(); vm.runInContext('globalThis.G.annualeIVA = annualeIVA; globalThis.G.righeIVA = righeIVA; globalThis.G.annualeRE = annualeRE; globalThis.G.righeRE = righeRE; globalThis.G.righeLM = righeLM; globalThis.G.calcolaLiquidazione = calcolaLiquidazione; globalThis.G.ctx = ctx', CTX); const C = G.C, vicino = (p, q, t, m) => a.ok(Math.abs(p - q) <= t, `${m}: ${p} e ${q}`);
+  let pro = 0, trim = 0, lm = 0;
+  for (let seme = 1; seme <= 400; seme++) {
+    const { d, r, giorno } = archivio(seme, G), dove = 'seme ' + seme, c = d.clienti[0];
+    for (const f of d.fatture) { if (f.verso === 'ricevuta' && r() < .2) f.regime_fornitore = 'RF19'; if (f.verso === 'emessa') for (const q of d.aliquote.filter(q => q.fattura_id === f.id && !q.aliquota)) q.natura_iva = ['N4', 'N3.1', 'N3.2', 'N2.1', 'N6.7', 'N1', 'N2.2', 'N7'][Math.floor(r() * 8)]; }
+    d.movimenti = [1, 2, 3, 4, 5, 6].map(i => ({ id: i, cliente_id: 1, fattura_id: null, verso: i % 2 ? 'uscita' : 'entrata', data: giorno(2025), metodo: 'Bonifico', descrizione: 'm', categoria: i % 2 ? Object.keys(G.F.NATURE)[Math.floor(r() * 30)] : ['Vendite', 'Altre entrate', 'Rimborsi'][Math.floor(r() * 3)], importo: Math.floor(r() * 900000) + 100, iva: i === 2 ? 0 : 0, conto: '', deducibile: null }));
+    await G.metti(d);
+    for (const y of ['2025', '2026']) {
+      const A = G.annualeIVA(c, y), k = A.k, L = A.L, righe = G.righeIVA(c, y, A), val = g => righe.find(z => z[1] === g); if (A.modo === 'prorata') pro++;
+      // Imposte: le stesse delle liquidazioni. Imponibili: gli stessi della LIPE.
+      const deb = C.somma(L.v, p => p.debito), cre = C.somma(L.v, p => p.credito); a.equal(k.vl1, deb, `${dove}: IVA a debito`); if (A.modo !== 'prorata') a.equal(k.vl2, cre, `${dove}: IVA detratta`);
+      const lip = G.lipe(c, y, L); vicino(k.vf25, C.somma(lip, p => p.VP3), 1, `${dove}: acquisti`); vicino(k.ve50 + (k.ve40 || 0), C.somma(lip, p => p.VP2), 1, `${dove}: vendite`);
+      vicino(k.vf29_1 || 0, k.vf25 - (k.vf29_2 || 0) - (k.vf29_3 || 0) - (k.vf29_4 || 0), 1, `${dove}: ripartizione`);
+      // Il risultato dell'anno è quello dell'ultima liquidazione, se tutto è versato.
+      if (c.periodo_iva && c.regime !== 'forfettario' && A.modo !== 'prorata') { const s = L.v.at(-1).saldo; if (c.periodo_iva === 'trimestrale') { trim++; a.equal(k.vl32, Math.max(s, 0), `${dove}: saldo annuale`); } else a.equal(k.vl32, 0, dove); }
+      for (const z of righe) for (const n of [z[3], z[4]]) a.ok(n == null || typeof n === 'string' || Number.isInteger(n), `${dove}: ${z[1]} ${n}`);
+      vicino(val('VL1')[4] * 100, k.vl1, 250, dove); a.equal(val('VE24')[4] + (val('VE25')?.[4] || 0), val('VE26')[4]); a.equal(val('VF25')[4] + (val('VF26')?.[4] || 0), val('VF27')[4]);
+      const R = G.annualeRE(c, y), rie = C.riepilogo(y, d.sanitarie, d.movimenti, d.cespiti, G.ctx(c)); a.equal(R.k.RE21, rie.risultato, `${dove}: quadro RE`); const rr = G.righeRE(c, y, R), w = g => rr.find(z => z[0].split(' ')[0] === g)[2]; a.equal(w('RE6') - w('RE20'), w('RE21')); vicino(w('RE21') * 100, rie.risultato, 1200, dove);
+      if (c.regime === 'forfettario') { lm++; const z = G.righeLM(c, y); a.equal(z[2][2] - z[4][2], z[5][2]); }
+    }
+  }
+  a.ok(pro > 20 && trim > 50 && lm > 100, `${pro} ${trim} ${lm}`);
+});
+test('dichiarazione IVA: un caso calcolato a mano', async () => {
+  const G = programma(); vm.runInContext('globalThis.G.annualeIVA = annualeIVA; globalThis.G.righeIVA = righeIVA', CTX);
+  const { d } = archivio(1, G), c = d.clienti[0]; Object.assign(c, { tipo: 'ditta', regime: 'semplificata', attivita: 'professionista', dentista: 1, periodo_iva: 'trimestrale' });
+  Object.assign(d, { fatture: [], righe: [], aliquote: [], movimenti: [], cespiti: [], banche: [], sanitarie: [{ id: 1, cliente_id: 1, numero: '1', data: '2025-02-10', esente: 9000000, imponibile: 1000000, iva: 220000, bollo: 0, incassata: '2025-02-10', metodo: 'Bonifico', paziente: '' }] });
+  const fatt = (id, natura, imp, q, x = {}) => { d.fatture.push({ id, cliente_id: 1, verso: 'ricevuta', tipo: 'TD01', numero: 'n' + id, controparte: 'Z', controparte_codice: 'z' + id, regime_fornitore: 'RF01', data: '2025-03-01', registrata: '2025-03-02', protocollo: id, totale: imp + imp * q / 100, imponibile: imp, iva: imp * q / 100, ritenuta: 0, scadenza: '', modalita: '', annullata: 0, corretta: '', ...x }); d.righe.push({ id, fattura_id: id, numero: 1, descrizione: 'r', importo: imp, aliquota: q, natura_iva: q ? '' : 'N2.2', natura, codice_iva: '' }); d.aliquote.push({ id, fattura_id: id, aliquota: q, natura_iva: q ? '' : 'N2.2', imponibile: imp, imposta: imp * q / 100, esigibilita: 'I' }); };
+  fatt(1, 'materiali', 2000000, 22); fatt(2, 'carburante', 100000, 22); fatt(3, 'collaboratori', 500000, 0, { regime_fornitore: 'RF19' }); fatt(4, 'software', 100000, 22, { tipo: 'TD28' });
+  // I codici salvati associando le righe sono quelli proposti a un dentista: con il pro-rata non devono azzerare la detrazione.
+  for (const r of d.righe) r.codice_iva = r.aliquota ? 'indetraibile' : 'forfettario';
+  await G.metti(d); const v = G.righeIVA(c, '2025'), r = g => { const x = v.find(x => x[1] === g); return x && [x[3], x[4]]; };
+  // Pro-rata 10%. Il carburante ha l'IVA detraibile solo al 40%: 400 € in VF13 e 600 € in VF21.
+  a.deepEqual([r('VE23'), r('VE33'), r('VE50')], [[10000, 2200], [90000, null], [100000, null]]); a.deepEqual([r('VF13'), r('VF21'), r('VF19 c. 1'), r('VF25'), r('VF27')], [[21400, 4708], [600, null], [5000, null], [27000, 4708], [null, 4708]]);
+  a.deepEqual([r('VF34 c. 9'), r('VF71'), r('VL1'), r('VJ19'), r('VF28 c. 5')], [[null, '10%'], [null, 471], [null, 2200], undefined, [1000, null]]);
+  // Fattura in inversione contabile e sua integrazione: una sola operazione, anche nella LIPE. IVA a debito e a credito si compensano.
+  Object.assign(c, { dentista: 0 }); d.sanitarie = []; d.fatture = []; d.righe = []; d.aliquote = []; fatt(5, 'pulizie', 100000, 0, { controparte_codice: 'imp' }); fatt(6, 'pulizie', 100000, 22, { controparte_codice: 'imp', tipo: 'TD16' });
+  for (const r of d.righe) r.codice_iva = ''; d.righe[0].natura_iva = d.aliquote[0].natura_iva = 'N6.7';
+  await G.metti(d); const w = G.righeIVA(c, '2025'), q = g => { const x = w.find(x => x[1] === g); return x && [x[3], x[4]]; }; a.deepEqual([q('VF25'), q('VJ6–VJ17'), q('VL1'), q('VL2')], [[1000, 220], [1000, 220], [null, 220], [null, 220]]); a.equal(C(G.lipe(c, '2025', G.calcolaLiquidazione(c, '2025'))), 100000);
+  function C(v) { return v.reduce((t, x) => t + x.VP3, 0); }
+});
+test('calendario: settimane dal lunedì e mesi completi', () => {
+  const G = programma(); vm.runInContext('globalThis.G.settimane = settimane', CTX);
+  for (let y = 2024; y <= 2032; y++) for (let m = 1; m <= 12; m++) { const k = `${y}-${String(m).padStart(2, '0')}`, w = G.settimane(k), g = [...w].flatMap(x => [...x]); a.ok(w.every(x => x.length === 7)); a.equal(g.filter(Boolean).length, new Date(Date.UTC(y, m, 0)).getUTCDate()); g.forEach((d, i) => { if (d) a.equal((new Date(d + 'T00:00:00Z').getUTCDay() + 6) % 7, i % 7); }); a.ok(w.every(x => x.some(Boolean))); }
+});
+test('spese ricorrenti: date, mesi segnati e anni chiusi', async () => {
+  const G = programma(); vm.runInContext('globalThis.G.dateRic = dateRic; globalThis.G.daConfermare = daConfermare; globalThis.G.oggi = oggi', CTX); const { d } = archivio(2, G), c = d.clienti[0], y = +G.oggi().slice(0, 4), p = (anno, chiave, valore) => ({ cliente_id: 1, anno, chiave, valore });
+  a.deepEqual([...G.dateRic({ dal: '2025-01-31', ogni: 1 }, '2025-05-30')], ['2025-01-31', '2025-02-28', '2025-03-31', '2025-04-30']); a.deepEqual([...G.dateRic({ dal: '2024-02-29', ogni: 12 }, '2028-12-31')], ['2024-02-29', '2025-02-28', '2026-02-28', '2027-02-28', '2028-02-29']);
+  const def = { descrizione: 'Affitto', categoria: 'affitto', importo: 80000, ogni: 1, dal: `${y - 1}-01-05`, al: `${y - 1}-06-30`, metodo: 'Bonifico', banca: 0 }; Object.assign(d, { movimenti: [], parametri: [p('0000', 'ric-abc', JSON.stringify(def)), p(String(y - 1), 'ric-abc-02', `${y - 1}-02-05`), p(String(y - 1), 'ric-abc-03', 'saltata')] });
+  await G.metti(d); a.deepEqual([...G.daConfermare(c)].map(x => x.d.slice(5)), ['01-05', '04-05', '05-05', '06-05']);
+  d.movimenti = [{ id: 1, cliente_id: 1, fattura_id: null, verso: 'uscita', data: `${y - 1}-04-20`, descrizione: 'x', categoria: 'affitto', importo: 80000, iva: 0, metodo: '', conto: '', deducibile: null }]; await G.metti(d); a.deepEqual([...G.daConfermare(c)].map(x => !!x.gia), [false, true, false, false]);
+  d.chiusure = [{ cliente_id: 1, anno: String(y - 1), giornale: '[]' }]; await G.metti(d); a.equal(G.daConfermare(c).length, 0);
 });

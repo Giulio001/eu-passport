@@ -86,12 +86,19 @@ const perData = (a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : a.id - b.
 const anni = (...liste) => { const y = +oggi().slice(0, 4), s = new Set([y + 1, y, y - 1]); liste.flat().forEach(d => d && s.add(+d.slice(0, 4))); return [...s].sort((a, b) => b - a); };
 const sceltaAnno = lista => `<label>Anno <select data-filtro="anno">${lista.map(a => `<option ${+vista.anno === a ? 'selected' : ''}>${a}</option>`).join('')}</select></label>`;
 
+// Schede della contabilità in gruppi: [chiave, nome, schede]. Ogni gruppo riapre l'ultima scheda usata.
+const ultimaScheda = {};
+const schedeConti = c => [['riepilogo', 'Riepilogo', [['riepilogo', 'Riepilogo']]],
+  ['registrazioni', 'Registrazioni', [['fatture', 'Fatture'], ...(c.dentista ? [['pazienti', 'Pazienti']] : []), ['prima', 'Prima nota'], ['partite', 'Saldi'], ...(c.sostituto || pagheDi(c).length ? [['paghe', 'Stipendi']] : []), ['beni', 'Beni']]],
+  ['iva', 'IVA e ritenute', [['registri', 'Registri IVA'], ['ritenute', 'Ritenute'], ['quadroiva', 'Dichiarazione IVA']]],
+  ['bilanci', 'Bilancio e imposte', [['doppia', 'Partita doppia'], ['bilancio', 'Bilancio'], ['imposte', 'Imposte'], ['quadrored', 'Dichiarazione redditi']]],
+  ['chiusura', 'Chiusura', [['chiusura', 'Chiusura']]]];
 const pagine = {
   oggi() {
     if (!D.clienti.length) return testa('Benvenuto') + blocco('Per iniziare', `<ol class="passi"><li><b>Controlla le impostazioni</b>: nome dello studio, regime fiscale, percentuali. ${bt('vai', 'Apri le impostazioni', 'impostazioni', 'link')}</li><li><b>Inserisci il primo cliente</b>, per esempio lo studio dentistico.</li><li><b>Crea le scadenze dell’anno</b>: il programma le propone in base al tipo di cliente e tu le confermi.</li><li><b>Importa le fatture XML</b> dalla pagina Contabilità.</li></ol>${bt('nuovoCliente', 'Aggiungi il primo cliente', '', 'primo')}`);
     const g = +D.impostazioni.giorni_preavviso, att = x => !cl(x.cliente_id).archiviato;
     const sc = D.scadenze.filter(s => !s.fatta && s.data <= fra(g) && att(s)).sort(perData), pr = D.pratiche.filter(p => !/Inviata|Conclusa/.test(p.stato) && att(p));
-    const con = attivi().filter(c => c.tipo !== 'privato' && di('fatture', c.id).length).map(c => [c, passi(c, oggi().slice(0, 4))]).filter(x => x[1].length), co = D.compensi.filter(c => !c.incassato), man = attivi().map(c => [c, mancanze(c)]).filter(x => x[1].length);
+    const con = attivi().filter(c => c.tipo !== 'privato' && (di('fatture', c.id).length || ricorrenti(c).length)).map(c => [c, passi(c, oggi().slice(0, 4))]).filter(x => x[1].length), co = D.compensi.filter(c => !c.incassato), man = attivi().map(c => [c, mancanze(c)]).filter(x => x[1].length);
     return testa('Oggi', bt('nuovaScadenza', 'Nuova scadenza') + bt('importaXML', 'Importa fatture XML', '', 'primo'), new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))
       + promemoriaCopia()
       + blocco(`Scadenze: in ritardo e nei prossimi ${g} giorni`, tabScadenze(sc, true, 'Nessuna scadenza in arrivo.'), D.scadenze.length ? '' : bt('proponi', 'Crea le scadenze dell’anno', '', 'primo'))
@@ -118,11 +125,6 @@ const pagine = {
       + blocco('Documenti', tabella(['Nome', 'Caricato il', ''], doc.map(d => `<tr><td><a href="/api/documento/${d.id}" target="_blank" rel="noopener">${esc(d.nome)}</a></td><td class="data">${dt(d.data)}</td><td class="fine">${bt('eliminaDoc', 'Elimina', d.id, 'piccolo pericolo')}</td></tr>`), 'Nessun documento caricato.'), bt('carica', 'Carica documenti', c.id))
       + blocco('Privacy e chiusura del rapporto', `<p>Se il cliente chiede una copia dei propri dati, scaricali qui. Quando il rapporto finisce, archivia il cliente: i documenti vanno conservati, quindi non eliminarlo prima del termine.</p><div class="azioni"><a class="bottone" href="/api/cliente/${c.id}/dati">Scarica i dati del cliente</a>${c.archiviato ? bt('riattiva', 'Riattiva cliente', c.id) : bt('archivia', 'Archivia cliente', c.id)}${bt('eliminaCliente', 'Elimina definitivamente', c.id, 'pericolo')}</div>`);
   },
-  scadenze() {
-    vista.anno ??= oggi().slice(0, 4);
-    const v = D.scadenze.filter(s => s.data.startsWith(vista.anno) && (vista.fatte || !s.fatta) && !cl(s.cliente_id).archiviato && (!vista.q || (s.titolo + cl(s.cliente_id).nome).toLowerCase().includes(vista.q.toLowerCase()))).sort(perData);
-    return testa('Scadenze', (D.scadenze.length ? bt('xlsScadenze', 'Esporta in Excel') : '') + bt('nuovaScadenza', 'Aggiungi') + bt('proponi', 'Crea le scadenze dell’anno', '', 'primo')) + `<section class="blocco"><div class="testa filtri"><div class="azioni">${sceltaAnno(anni(D.scadenze.map(s => s.data)))}<label>Cerca <input type="search" data-filtro="q" value="${esc(vista.q)}" placeholder="IMU, 730, cliente…"></label></div><label class="spunta"><input type="checkbox" data-filtro="fatte" ${vista.fatte ? 'checked' : ''}> Mostra anche quelle fatte</label></div>${tabScadenze(v, true, `Nessuna scadenza aperta nel ${vista.anno}.`)}</section>`;
-  },
   pratiche() {
     const v = D.pratiche.filter(p => (vista.stato ? p.stato === vista.stato : p.stato !== 'Conclusa') && !cl(p.cliente_id).archiviato).sort((a, b) => b.anno - a.anno || b.id - a.id);
     return testa('Pratiche', bt('nuovaPratica', 'Nuova pratica', '', 'primo')) + `<section class="blocco"><div class="testa filtri"><label>Stato <select data-filtro="stato"><option value="">Tutte quelle non concluse</option>${STATI.map(s => `<option ${vista.stato === s ? 'selected' : ''}>${s}</option>`).join('')}</select></label></div>${tabPratiche(v, true, 'Nessuna pratica da mostrare.')}</section>`;
@@ -132,11 +134,12 @@ const pagine = {
     const c = D.clienti.find(x => x.id === +vista.id) || lista.find(x => x.dentista) || lista[0];
     if (!c) return testa('Contabilità') + blocco('Serve un cliente con partita IVA', `<p>Aggiungi lo studio dentistico, una ditta o una società. Poi potrai importare le fatture XML.</p>${bt('nuovoCliente', 'Nuovo cliente', '', 'primo')}`);
     vista.id = c.id;
-    const sch = [['riepilogo', 'Riepilogo'], ...(c.dentista ? [['pazienti', 'Pazienti']] : []), ['fatture', 'Fatture'], ['prima', 'Prima nota'], ['registri', 'Registri IVA'], ['partite', 'Saldi'], ['ritenute', 'Ritenute'], ...(c.sostituto || pagheDi(c).length ? [['paghe', 'Stipendi']] : []), ['beni', 'Beni'], ['doppia', 'Partita doppia'], ['bilancio', 'Bilancio'], ['imposte', 'Imposte'], ['chiusura', 'Chiusura']];
-    if (!sch.some(s => s[0] === vista.s)) vista.s = 'riepilogo';
+    const gr = schedeConti(c); if (!gr.some(g => g[2].some(s => s[0] === vista.s))) vista.s = 'riepilogo';
+    const ora = gr.find(g => g[2].some(s => s[0] === vista.s)); ultimaScheda[ora[0]] = vista.s;
+    const linguette = (v, az, scelta, nome, cls) => `<div class="schede ${cls}" role="tablist" aria-label="${nome}">${v.map(([k, t]) => `<button role="tab" aria-selected="${scelta === k}" tabindex="${scelta === k ? 0 : -1}" data-az="${az}" data-id="${k}">${t}</button>`).join('')}</div>`;
     return testa('Contabilità', bt('esporta', 'Esporta', c.id) + bt('importaXML', 'Importa fatture XML', '', 'primo'))
       + `<div class="azioni filtri" style="margin-bottom:16px"><label>Cliente <select data-filtro="id">${[...lista, ...(lista.includes(c) ? [] : [c])].map(x => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select></label>${sceltaAnno(anni([...['fatture', 'movimenti', 'sanitarie'].flatMap(t => di(t, c.id).map(x => x.data)), ...pagheDi(c).map(r => r.k)]))}</div>
-      <div class="schede" role="tablist">${sch.map(([k, t]) => `<button role="tab" aria-selected="${vista.s === k}" tabindex="${vista.s === k ? 0 : -1}" data-az="scheda" data-id="${k}">${t}</button>`).join('')}</div>${info(vista.s, true)}` + conti[vista.s](c, String(vista.anno));
+      ${linguette(gr, 'gruppo', ora[0], 'Parti della contabilità', '')}${ora[2].length > 1 ? linguette(ora[2], 'scheda', vista.s, ora[1], 'seconde') : ''}${info(vista.s, true)}` + conti[vista.s](c, String(vista.anno));
   },
   compensi() {
     const v = [...D.compensi].sort(perDataInv), y = oggi().slice(0, 4), inc = v.filter(c => c.incassato.startsWith(y));
@@ -219,7 +222,7 @@ const conti = {
   },
   prima(c, a) {
     const pb = vista.pb || '', v = di('movimenti', c.id).filter(x => x.data.startsWith(a) && (!pb || P.liquidita(x) === pb || x.conto === pb)).sort(perDataInv);
-    return bloccoBanche(c, a) + blocco('Prima nota', (c.dentista ? '<p class="tenue">Gli incassi dalle fatture ai pazienti sono già contati: non inserirli di nuovo qui.</p>' : '') + filtroBanche(c, pb) + tabella(['Data', 'Descrizione', 'Categoria', 'Metodo', '>Entrata', '>Uscita', ''], v.map(m => `<tr><td class="data">${dt(m.data)}</td><td>${esc(m.descrizione)}</td><td>${esc(giroconto(m) || nomeVoce(m.categoria))}${m.verso === 'uscita' && !giroconto(m) ? (d => `<br><small>${d.fuori ? 'Fuori dal reddito dell’attività' : `Deducibile ${pct(d.pct)}`}${d.avviso && !d.fuori ? ' · ' + esc(d.avviso) : ''}</small>`)(F.deducibilita(m, ctx(c))) : ''}</td><td>${esc(m.metodo)}${notaBanca(c, m)}</td><td class="num">${m.verso === 'entrata' ? euro(m.importo) : ''}</td><td class="num">${m.verso === 'uscita' ? euro(m.importo) : ''}</td><td class="fine">${m.fattura_id ? '' : bt('copia', 'Copia', m.id, 'piccolo') + ' '}${bt('movimento', 'Modifica', m.id, 'piccolo')}</td></tr>`), `Nessun movimento nel ${a}.`), bt('nuovaEntrata', 'Aggiungi entrata', c.id) + bt('nuovaUscita', 'Aggiungi uscita', c.id) + bt('f24', 'Registra F24', c.id) + (estratto?.id === c.id ? bt('riprendiBanca', 'Riprendi estratto conto', c.id) : '') + bt('banca', 'Importa estratto conto', c.id, 'primo'));
+    return bloccoRicorrenti(c) + bloccoBanche(c, a) + blocco('Prima nota', (c.dentista ? '<p class="tenue">Gli incassi dalle fatture ai pazienti sono già contati: non inserirli di nuovo qui.</p>' : '') + filtroBanche(c, pb) + tabella(['Data', 'Descrizione', 'Categoria', 'Metodo', '>Entrata', '>Uscita', ''], v.map(m => `<tr><td class="data">${dt(m.data)}</td><td>${esc(m.descrizione)}</td><td>${esc(giroconto(m) || nomeVoce(m.categoria))}${m.verso === 'uscita' && !giroconto(m) ? (d => `<br><small>${d.fuori ? 'Fuori dal reddito dell’attività' : `Deducibile ${pct(d.pct)}`}${d.avviso && !d.fuori ? ' · ' + esc(d.avviso) : ''}</small>`)(F.deducibilita(m, ctx(c))) : ''}</td><td>${esc(m.metodo)}${notaBanca(c, m)}</td><td class="num">${m.verso === 'entrata' ? euro(m.importo) : ''}</td><td class="num">${m.verso === 'uscita' ? euro(m.importo) : ''}</td><td class="fine">${m.fattura_id ? '' : bt('copia', 'Copia', m.id, 'piccolo') + ' '}${bt('movimento', 'Modifica', m.id, 'piccolo')}</td></tr>`), `Nessun movimento nel ${a}.`), bt('nuovaEntrata', 'Aggiungi entrata', c.id) + bt('nuovaUscita', 'Aggiungi uscita', c.id) + bt('ricElenco', 'Spese ricorrenti', c.id) + bt('f24', 'Registra F24', c.id) + (estratto?.id === c.id ? bt('riprendiBanca', 'Riprendi estratto conto', c.id) : '') + bt('banca', 'Importa estratto conto', c.id, 'primo'));
   },
   beni(c, a) {
     return blocco('Beni strumentali', '<p class="tenue">Attrezzature che si ammortizzano in più anni, come riuniti, radiografici e autoclavi. L’aliquota è proposta dalla tabella ministeriale in base al tipo di bene.</p>' + tabella(['Bene', 'Acquisto', '>Costo', '>Aliquota', `>Quota ${a}`, '>Deducibile', '>Residuo', ''], di('cespiti', c.id).sort(perData).map(b => { const q = C.quota(b, +a), dopo = +b.data.slice(0, 4) > +a; return `<tr><td>${esc(b.descrizione)}${b.dismesso ? `<br><small>Dismesso il ${dt(b.dismesso)}</small>` : ''}</td><td class="data">${dt(b.data)}</td><td class="num">${euro(b.costo)}</td><td class="num">${String(b.aliquota).replace('.', ',')}%</td><td class="num">${dopo ? '—' : euro(q.quota)}</td><td class="num">${dopo ? '—' : euro(C.quotaDeducibile(b, +a, ctx(c)))}</td><td class="num">${euro(q.residuo)}</td><td class="fine">${bt('bene', 'Modifica', b.id, 'piccolo')}</td></tr>`; }), 'Nessun bene registrato.'), bt('nuovoBene', 'Aggiungi bene', c.id, 'primo'));
@@ -252,7 +255,7 @@ function calcolaLiquidazione(c, a) {
     const al = X.aliquote.get(f.id) || [];
     if (al.some(q => q.esigibilita === 'D')) avv.add(`Fattura ${f.numero} di ${f.controparte}: IVA a esigibilità differita, inserita alla registrazione.`);
     // base: imponibile per i prospetti, senza le somme fuori campo IVA (i fornitori forfettari contano).
-    const base = C.somma(al.filter(q => !/^N(1|2\.2)$/.test(q.natura_iva) || f.verso === 'ricevuta' && q.natura_iva !== 'N1' && /^RF(02|19|21)$/.test(f.regime_fornitore)), q => q.imponibile);
+    const doppia = f.verso === 'ricevuta' && integrata(f), base = C.somma(al.filter(q => !(doppia && /^N6/.test(q.natura_iva))).filter(q => !/^N(1|2\.2)$/.test(q.natura_iva) || f.verso === 'ricevuta' && q.natura_iva !== 'N1' && /^RF(02|19|21)$/.test(f.regime_fornitore)), q => q.imponibile);
     if (f.verso === 'emessa') { ven.push({ data: f.registrata, base, imposta: C.somma(al.filter(q => q.esigibilita !== 'S'), q => q.imposta) }); continue; }
     const v = associate(f);
     const prima = anticipabile(c, f), det = ivaDetraibile(f), y = +f.data.slice(0, 4), scarto = +a - y; acq.push({ data: prima && anticipa ? f.data : f.registrata, base, imposta: det }); if (prima) { ant.n++; ant.i += det; }
@@ -288,6 +291,7 @@ function passi(c, a) {
   const rit = [...new Set([String(a - 1), a].flatMap(y => C.ritenute(y, fa, di('movimenti', c.id)).map(x => x.periodo)))].filter(m => !D.parametri.some(q => q.cliente_id === c.id && q.anno === m.slice(0, 4) && q.chiave === 'ritenute-' + m.slice(5)));
   if (rit.length) p.push([`Ritenute da versare: ${rit.map(m => `${MESI[+m.slice(5) - 1]} ${m.slice(0, 4)} (entro il ${dt(C.versamento(m))})`).join(', ')}`, bt('scheda', 'Vedi', 'ritenute', 'piccolo')]);
   const val = di('movimenti', c.id).filter(m => m.verso === 'uscita' && m.data.startsWith(a) && /valutare|Indica come|da indicare/.test(F.deducibilita(m, ctx(c)).avviso || '')).length;
+  const nr = daConfermare(c).length; if (nr) p.push([`${nr === 1 ? 'Una spesa ricorrente' : nr + ' spese ricorrenti'} da confermare`, bt('scheda', 'Vedi', 'prima', 'piccolo')]);
   if (val) p.push([`${val === 1 ? 'Un costo' : val + ' costi'} senza le informazioni per dedurlo`, bt('scheda', 'Vedi', 'prima', 'piccolo')]);
   return p;
 }
@@ -333,7 +337,7 @@ function formCliente(c) {
       const id = await api(c ? 'PUT' : 'POST', 'dati/clienti' + (c ? '/' + c.id : ''), v); vista = { p: 'cliente', id }; await ricarica(c ? 'Salvato' : 'Cliente aggiunto');
     } });
 }
-const formScadenza = (x, id) => moduloDati('scadenze', x, x ? 'Modifica scadenza' : 'Nuova scadenza', [{ k: 'cliente_id', l: 'Cliente', t: 'select', opt: optClienti(x?.cliente_id), req: true, largo: true }, { k: 'titolo', l: 'Cosa va fatto', req: true, largo: true }, { k: 'data', l: 'Entro il', t: 'date', req: true }, { k: 'importo', l: 'Importo in euro', t: 'euro' }, { k: 'note', l: 'Note', t: 'area' }], { valori: { cliente_id: id || '' } });
+const formScadenza = (x, id, data) => moduloDati('scadenze', x, x ? 'Modifica scadenza' : 'Nuova scadenza', [{ k: 'cliente_id', l: 'Cliente', t: 'select', opt: optClienti(x?.cliente_id), req: true, largo: true }, { k: 'titolo', l: 'Cosa va fatto', req: true, largo: true }, { k: 'data', l: 'Entro il', t: 'date', req: true }, { k: 'importo', l: 'Importo in euro', t: 'euro' }, { k: 'note', l: 'Note', t: 'area' }], { valori: { cliente_id: id || '', data } });
 // Modalità di pagamento del tracciato XML.
 const MODALITA = { MP01: 'Contanti', MP02: 'Assegno', MP03: 'Assegno', MP05: 'Bonifico', MP08: 'Carta o POS', MP12: 'Addebito diretto', MP16: 'Addebito diretto', MP17: 'Addebito diretto', MP19: 'Addebito diretto', MP20: 'Addebito diretto', MP21: 'Addebito diretto' };
 const associate = f => { if (!X.ass.has(f.id)) X.ass.set(f.id, F.associazioni(f, X.righe.get(f.id) || [], D.mappature, !ivaIndetraibile(cl(f.cliente_id)))); return X.ass.get(f.id); };
@@ -530,7 +534,7 @@ const formImp = (titolo, campi, intro) => modulo({ titolo, intro, valori: D.impo
 // ---------- Azioni ----------
 const conto = () => D.clienti.find(c => c.id === +vista.id);
 const azioni = {
-  vai: k => vai(k), cliente: id => { if (finestra().open) finestra().close(); vai('cliente', { id: +id }); }, scheda: k => { vista.s = k; disegna(); }, apriConti: id => vai('contabilita', { id: +id }), mostraFatte: () => { vista.tutte = !vista.tutte; disegna(); }, stampa: () => print(),
+  vai: k => vai(k), cliente: id => { if (finestra().open) finestra().close(); vai('cliente', { id: +id }); }, scheda: k => { vista.s = k; disegna(); }, gruppo: k => { const v = schedeConti(cl(vista.id)).find(g => g[0] === k)[2]; azioni.scheda(v.some(s => s[0] === ultimaScheda[k]) ? ultimaScheda[k] : v[0][0]); }, apriConti: id => vai('contabilita', { id: +id }), mostraFatte: () => { vista.tutte = !vista.tutte; disegna(); }, stampa: () => print(),
   nuovoCliente: () => formCliente(), modificaCliente: id => formCliente(cl(+id)),
   archivia: id => modulo({ titolo: 'Archivia cliente', intro: 'Il cliente non comparirà più negli elenchi. Dati e documenti restano conservati.', bottone: 'Archivia', valori: { fine_incarico: cl(+id).fine_incarico || oggi() }, campi: [{ k: 'fine_incarico', l: 'Fine dell’incarico', t: 'date', req: true }], async salva(v) { await api('PUT', 'dati/clienti/' + id, { ...v, archiviato: true }); await ricarica('Cliente archiviato'); } }),
   riattiva: async id => { await api('PUT', 'dati/clienti/' + id, { archiviato: false, fine_incarico: '' }); await ricarica('Cliente riattivato'); },

@@ -129,6 +129,7 @@ func (a *App) rotte() http.Handler {
 	})
 	m.HandleFunc("POST /api/associa", func(w http.ResponseWriter, r *http.Request) { scrivi(w, true, a.associa(r)) })
 	m.HandleFunc("POST /api/pagamento", func(w http.ResponseWriter, r *http.Request) { scrivi(w, true, a.blocco(r, "movimenti")) })
+	m.HandleFunc("POST /api/ricorrenti", func(w http.ResponseWriter, r *http.Request) { v, err := a.ricorrenti(r); scrivi(w, v, err) })
 	m.HandleFunc("POST /api/clienti", func(w http.ResponseWriter, r *http.Request) { scrivi(w, true, a.blocco(r, "clienti")) })
 	m.HandleFunc("POST /api/parametro", func(w http.ResponseWriter, r *http.Request) { scrivi(w, true, a.parametro(r)) })
 	m.HandleFunc("POST /api/fattura", func(w http.ResponseWriter, r *http.Request) { v, err := a.scriviFattura(r); scrivi(w, v, err) })

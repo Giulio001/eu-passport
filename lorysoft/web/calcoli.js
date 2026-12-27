@@ -106,7 +106,8 @@ const Calcoli = (() => {
     }
     return Object.values(g).filter(e => e.ritenuta).sort((a, b) => a.periodo.localeCompare(b.periodo));
   }
-  const INTEGRAZIONE = /^TD(16|17|18|19|28)$/;
+  // TD28 (San Marino con IVA in fattura) non c'è: l'IVA l'ha già addebitata il fornitore, quindi si registra solo tra gli acquisti.
+  const INTEGRAZIONE = /^TD(16|17|18|19)$/;
   // Liquidazione per data di registrazione. acquisti: [{ f, detraibile, sospesa }], vendite: { f, imposta }.
   function liquidazione(anno, periodo, acquisti, vendite, creditoIniziale, acconto = 0) {
     const n = periodo === 'mensile' ? 12 : 4, v = Array.from({ length: n }, (_, i) => ({ i, debito: 0, credito: 0 })), pos = d => Math.floor((+d.slice(5, 7) - 1) / (12 / n));
