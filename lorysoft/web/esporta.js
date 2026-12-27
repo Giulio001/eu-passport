@@ -82,7 +82,7 @@ async function vediFattura(id) {
     ${g?.rate?.length ? `<h3>Pagamento richiesto</h3>${tabella(['Scadenza', 'Modo', 'IBAN', '>Importo'], g.rate.map(x => `<tr><td class="data">${x.scadenza ? dt(x.scadenza.slice(0, 10)) : '—'}</td><td>${esc(MODALITA[x.modalita] || x.modalita)}</td><td>${esc(x.iban)}${x.banca ? `<br><small>${esc(x.banca)}</small>` : ''}</td><td class="num">${im(x.importo)}</td></tr>`))}` : ''}
     ${altri.length ? `<h3>Altri dati</h3><dl class="dati">${altri.map(([n, v]) => `<div><dt>${n}</dt><dd>${v}</dd></div>`).join('')}</dl>` : ''}
     ${all?.length ? `<h3>Allegati</h3><ul class="lista">${all.map((x, i) => `<li><a href="/api/allegato/${f.id}/${i}" target="_blank" rel="noopener">${esc(x.nome)}</a></li>`).join('')}</ul>` : ''}
-    <div class="piede">${all ? `<a class="link" href="/api/originale/${f.id}" download>Scarica file XML</a>` : ''}${all && f.corretta ? bt('tornaOriginale', 'Torna all’originale', f.id) : ''}${f.annullata ? '' : bt('correggi', 'Correggi', f.id)}<button class="primo" data-chiudi>Chiudi</button></div></div>`);
+    <div class="piede">${f.annullata ? '' : bt('eliminaFattura', 'Elimina', f.id, 'pericolo')}${all ? `<a class="link" href="/api/originale/${f.id}" download>Scarica file XML</a>` : ''}${all && f.corretta ? bt('tornaOriginale', 'Torna all’originale', f.id) : ''}${f.annullata ? '' : bt('correggi', 'Correggi', f.id)}<button class="primo" data-chiudi>Chiudi</button></div></div>`);
   w.classList.add('larga'); w.addEventListener('close', () => w.classList.remove('larga'), { once: true });
 }
 Object.assign(azioni, {

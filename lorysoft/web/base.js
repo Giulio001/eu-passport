@@ -54,6 +54,8 @@ function campo(c, v) {
     x = `<select ${com}>${opt.map(([a, b]) => `<option value="${esc(a)}" ${String(a) === String(val) ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select>`;
   } else if (c.t === 'area') x = `<textarea ${com} rows="${c.righe || 3}">${esc(val)}</textarea>`;
   else x = `<input ${com} type="${c.t === 'date' ? 'date' : c.t === 'password' ? 'password' : 'text'}" ${c.t === 'date' ? 'min="1900-01-01" max="2199-12-31"' : ''} ${c.t === 'euro' || c.t === 'num' ? 'inputmode="decimal"' : ''} value="${esc(val)}" autocomplete="off">`;
+  // Date pronte con un clic: [[data, nome]]. L'ultima usata serve quando si registrano più pagamenti di seguito.
+  if (c.rapide) { const v = [...c.rapide, [ultimaData, 'Ultima usata'], [oggi(), 'Oggi']].filter(([d], n, t) => d && d <= oggi() && t.findIndex(y => y[0] === d) === n); x += `<div class="rapide">${v.map(([d, t]) => `<button type="button" data-rapida="${d}">${t}${t === 'Oggi' ? '' : ` ${dt(d)}`}</button>`).join('')}</div>`; }
   return `<div data-campo="${c.k}" ${c.largo || c.t === 'area' ? 'class="largo"' : ''}><label for="${id}">${esc(c.l)}${c.req || c.muto ? '' : c.t === 'select' ? '' : ' <span class="tenue" style="font-weight:400">(facoltativo)</span>'}</label>${x}${aiuto}<small data-nota></small></div>`;
 }
 function leggiCampi(f, campi) {
@@ -69,6 +71,7 @@ function leggiCampi(f, campi) {
   return o;
 }
 // modulo apre una finestra con i campi indicati. `se` nasconde i campi non pertinenti; `cambia` aggiorna note e valori.
+let ultimaData = '';
 function modulo({ titolo, intro, campi, valori = {}, bottone = 'Salva', salva, elimina, cambia, sopra }) {
   if (sopra) campi.forEach(c => { c.pre = 's-'; });
   const f = (sopra ? apriSopra : apriFinestra)(`<form novalidate><h2>${esc(titolo)}</h2>${intro ? `<p>${esc(intro)}</p>` : ''}<div class="campi">${campi.map(c => campo(c, valori[c.k] ?? c.def)).join('')}</div>
@@ -85,8 +88,10 @@ function modulo({ titolo, intro, campi, valori = {}, bottone = 'Salva', salva, e
     for (const c of campi) if (c.req && !$(`[data-campo="${c.k}"]`, form).hidden && !form.elements[c.k].value.trim()) { (form.elements[c.k].hidden ? form.elements[c.k].nextElementSibling : form.elements[c.k]).focus(); return ko(form.elements[c.k].validity.badInput ? `${c.l}: data non valida` : `Compila il campo "${c.l}".`); }
     const rotto = [...form.elements].find(x => x.type === 'date' && !x.validity.valid && (x.value || x.validity.badInput)); if (rotto) { rotto.focus(); return ko('Controlla la data indicata.'); }
     b.disabled = true;
-    try { await salva(leggiCampi(form, campi)); } catch (x) { ko(x); } finally { b.disabled = false; }
+    const usata = campi.find(c => c.rapide); if (usata) usata.v = form.elements[usata.k].value;
+    try { await salva(leggiCampi(form, campi)); if (usata) ultimaData = usata.v; } catch (x) { ko(x); } finally { b.disabled = false; }
   });
+  form.querySelectorAll('[data-rapida]').forEach(b => { b.onclick = () => { const i = $('input', b.closest('[data-campo]')); i.value = b.dataset.rapida; i.dispatchEvent(new Event('input', { bubbles: true })); i.focus(); }; });
   if (elimina) $('[data-elimina]', f).onclick = () => elimina();
   $('input:not([type=checkbox]),select:not([hidden])', form)?.focus();
 }
