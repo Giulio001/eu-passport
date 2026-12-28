@@ -1,0 +1,10 @@
+{
+  "name": "water-flips",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Gioco di moto d'acqua 3D multiplayer nel browser",
+  "scripts": { "start": "node server.js", "test": "node --test test/*.test.js" },
+  "dependencies": { "ws": "^8.18.0" },
+  "devDependencies": { "three": "0.180.0" }
+}

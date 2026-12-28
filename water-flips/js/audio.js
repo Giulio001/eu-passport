@@ -1,0 +1,15 @@
+// Suoni sintetizzati: motore, scia, vento, tuffi, segnali.
+export class Sound {
+  start() {
+    if (this.c) { this.c.resume(); return; } const A = window.AudioContext || window.webkitAudioContext; if (!A) return; const c = this.c = new A(); this.out = c.createGain(); this.out.gain.value = this.muted ? 0 : .8; const cp = c.createDynamicsCompressor(); this.out.connect(cp).connect(c.destination);
+    const b = this.nb = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = b.getChannelData(0); let l = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; l = l * .6 + w * .4; d[i] = l * 1.4; }
+    const loop = (type, f, q) => { const s = c.createBufferSource(); s.buffer = b; s.loop = true; const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = c.createGain(); g.gain.value = 0; s.connect(fl).connect(g).connect(this.out); s.start(0, Math.random()); return { fl, g }; };
+    this.sea = loop('lowpass', 420, .3); this.wash = loop('bandpass', 1100, .5); this.wind = loop('bandpass', 700, 1.4); this.sea.g.gain.value = .16;
+    this.eg = c.createGain(); this.eg.gain.value = 0; this.ef = c.createBiquadFilter(); this.ef.type = 'lowpass'; this.ef.Q.value = 2; this.o = [['sawtooth', 1], ['square', .5], ['sawtooth', 2.01]].map(([t, m], i) => { const o = c.createOscillator(), g = c.createGain(); o.type = t; g.gain.value = [.5, .4, .16][i]; o.connect(g).connect(this.ef); o.start(); return { o, m }; }); this.ef.connect(this.eg).connect(this.out); this.rpm = 0;
+  }
+  mute(v) { this.muted = v; if (this.out) this.out.gain.value = v ? 0 : .8; }
+  update(dt, on, thr, sp, wet, boost) { if (!this.c) return; const t = this.c.currentTime, S = (p, v, k = .06) => p.setTargetAtTime(v, t, k); const tgt = on ? .22 + thr * .45 + sp / 60 + (wet < .05 && thr ? .4 : 0) + (boost ? .15 : 0) : 0; this.rpm += (tgt - this.rpm) * Math.min(1, dt * 6); const f = 34 + this.rpm * 88; for (const { o, m } of this.o) S(o.frequency, f * m); S(this.ef.frequency, 220 + this.rpm * 1500); S(this.eg.gain, on ? .05 + this.rpm * .1 : 0); S(this.wash.g.gain, on ? wet * Math.min(.3, sp * .011) : 0); S(this.wash.fl.frequency, 700 + sp * 35); S(this.wind.g.gain, on ? Math.min(.16, sp * sp * .00014) : 0); }
+  splash(f) { if (!this.c) return; const c = this.c, t = c.currentTime, s = c.createBufferSource(), g = c.createGain(), l = c.createBiquadFilter(); s.buffer = this.nb; l.type = 'lowpass'; l.frequency.setValueAtTime(2600, t); l.frequency.exponentialRampToValueAtTime(260, t + .7); g.gain.setValueAtTime(Math.min(.8, f * .075), t); g.gain.exponentialRampToValueAtTime(.001, t + .8); s.connect(l).connect(g).connect(this.out); s.start(t, Math.random(), .9); }
+  beep(f, d = .18, v = .22, type = 'triangle', at = 0) { if (!this.c) return; const c = this.c, t = c.currentTime + at, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.value = f; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.001, t + d); o.connect(g).connect(this.out); o.start(t); o.stop(t + d); }
+  jingle(n) { n.forEach((f, i) => this.beep(f, .28, .2, 'triangle', i * .09)); }
+}
